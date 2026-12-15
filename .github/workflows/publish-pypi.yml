@@ -1,0 +1,29 @@
+# Publishes the Python client `railu` to PyPI when a tag py-vX.Y.Z is pushed (the tag must match sdk-python/pyproject.toml).
+name: publish-pypi
+on:
+  push:
+    tags: ['py-v*.*.*']
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: sdk-python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: The tag matches the version
+        run: test "py-v$(python -c 'import tomllib;print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')" = "$GITHUB_REF_NAME"
+      - name: Test
+        run: PYTHONPATH=. python -m unittest discover -s tests
+      - name: Build
+        run: pip install build twine && python -m build && twine check dist/*
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          password: ${{ secrets.PYPI_API_TOKEN }}
+          packages-dir: sdk-python/dist/

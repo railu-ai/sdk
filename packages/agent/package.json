@@ -1,0 +1,35 @@
+{
+  "name": "@railu/agent",
+  "version": "0.2.0",
+  "description": "Railu embedded agent runtime \u2014 detached clearing + swarm escalation inside your own BYO agent, in a few lines. The same execution-layer code Railu runs at the edge. Isomorphic (Node / Workers / browser); the only dependency is @railu/core.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "Railu",
+  "homepage": "https://railu.ai/developers",
+  "keywords": [
+    "railu",
+    "adcp",
+    "agentic",
+    "advertising",
+    "clearing",
+    "agent",
+    "detached-clearing",
+    "sdk"
+  ],
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "types": "./index.d.ts",
+  "files": [
+    "src",
+    "index.d.ts",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@railu/core": "^0.2.0"
+  }
+}

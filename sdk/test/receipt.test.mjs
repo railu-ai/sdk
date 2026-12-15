@@ -1,0 +1,48 @@
+// receipt.test.mjs — Epic 128 P0: the SDK verifies a REAL /v1/execute receipt offline.
+// The fixture is a sandbox receipt returned verbatim by production /v1/execute (with its envelope: trace, verify,
+// tracking) and production's published JWKS (16 Dec 2026; was a staging pair). Before the shared envelope list, verifyReceipt() kept `trace` in the signed bytes and
+// rejected every real receipt; this test fails if the list drifts from what the server strips again.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Railu, verifyReceipt, RECEIPT_ENVELOPE_FIELDS, signedPart } from '../dist/index.js';
+
+const fx = (n) => JSON.parse(readFileSync(new URL('./fixtures/' + n, import.meta.url), 'utf8'));
+const RECEIPT = fx('execute-receipt.json');
+const JWKS = fx('jwks.json');
+const AT = Number(RECEIPT.iat) + 1000; // inside the freshness window
+
+test('a real /v1/execute receipt verifies offline with the published JWKS', async () => {
+  assert.ok(RECEIPT.trace && RECEIPT.verify && RECEIPT.tracking, 'fixture carries the envelope a real response has');
+  const v = await verifyReceipt(RECEIPT, { jwks: JWKS, now: AT });
+  assert.equal(v.verified, true, JSON.stringify(v));
+  assert.equal(v.fresh, true);
+  assert.equal(v.alg, 'Ed25519');
+});
+
+test('one changed money field fails the check', async () => {
+  const t = { ...RECEIPT, cleared_cpm: 99 };
+  const v = await verifyReceipt(t, { jwks: JWKS, now: AT });
+  assert.equal(v.verified, false);
+});
+
+test('an envelope field is outside the signature: changing it never breaks a genuine receipt', async () => {
+  const t = { ...RECEIPT, trace: 'trc_other', declared_winner_seat: 'seat-x', declared_winner_seat_note: 'n' };
+  assert.equal((await verifyReceipt(t, { jwks: JWKS, now: AT })).verified, true);
+});
+
+test('the shared list holds every envelope field the server appends', () => {
+  for (const f of ['signature', 'tracking', 'verify', 'trace', 'declared_winner_seat', 'declared_winner_seat_note']) assert.ok(RECEIPT_ENVELOPE_FIELDS.includes(f), f);
+  const p = signedPart(RECEIPT);
+  for (const f of RECEIPT_ENVELOPE_FIELDS) assert.equal(f in p, false, f);
+  assert.equal(p.execution_id, RECEIPT.execution_id);
+});
+
+test('client.verifyReceipt fetches the JWKS from the client baseUrl with the client fetch', async () => {
+  const urls = [];
+  const fetch = async (url) => { urls.push(String(url)); return new Response(JSON.stringify(JWKS), { status: 200, headers: { 'content-type': 'application/json' } }); };
+  const railu = new Railu({ baseUrl: 'https://staging.example.test/', fetch });
+  const v = await railu.verifyReceipt(RECEIPT, { now: AT });
+  assert.equal(v.verified, true, JSON.stringify(v));
+  assert.deepEqual(urls, ['https://staging.example.test/.well-known/jwks.json']);
+});

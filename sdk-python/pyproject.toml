@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "railu"
+version = "0.2.0"
+description = "Railu: the Python client for the Railu /v1 API (sandbox first, signed receipts you verify yourself). Stdlib only."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+authors = [{ name = "Railu Inc." }]
+# ZERO runtime dependencies — HTTP is stdlib urllib, types are stdlib typing.TypedDict.
+dependencies = []
+
+[project.urls]
+Homepage = "https://railu.ai/developers"
+Source = "https://github.com/railu-ai/sdk"
+Documentation = "https://api.railu.ai/llms-full.txt"
+
+[project.optional-dependencies]
+# Types are generated with the standard library (scripts/gen_schema.py); no dev extra needed.
+dev = []
+
+[tool.setuptools.packages.find]
+include = ["railu*"]

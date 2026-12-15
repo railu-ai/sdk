@@ -1,0 +1,38 @@
+{
+  "name": "@railu/sdk",
+  "version": "0.2.1",
+  "license": "Apache-2.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "description": "Typed, zero-runtime-dependency ESM client over the Railu /v1 REST surface. Types are generated from the OpenAPI contract.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "examples",
+    "openapi.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "gen:types": "node scripts/gen-types.mjs",
+    "build": "tsc",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "prepare": "npm run build"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.4.0",
+    "typescript": "^5.6.0"
+  },
+  "author": "Railu",
+  "homepage": "https://railu.ai/developers"
+}

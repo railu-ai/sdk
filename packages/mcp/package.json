@@ -1,0 +1,32 @@
+{
+  "name": "@railu/mcp",
+  "version": "0.2.0",
+  "description": "Mount a @railu/agent as MCP tools \u2014 the Railu execution layer appears as tools your LLM orchestrator already knows how to call. Framework-agnostic: tool definitions + a dispatcher + a JSON-RPC handler.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "Railu",
+  "homepage": "https://railu.ai/developers",
+  "keywords": [
+    "railu",
+    "mcp",
+    "model-context-protocol",
+    "agentic",
+    "advertising",
+    "clearing",
+    "tools"
+  ],
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@railu/agent": "^0.2.0"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "name": "@railu/a2a",
+  "version": "0.2.0",
+  "description": "A2A for a @railu/agent \u2014 publish a signed, discoverable agent card and send SIGNED outbound tasks on escalation (the swarm hand-off transport). Peers verify every hand-off against the agent's registered key.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "Railu",
+  "homepage": "https://railu.ai/developers",
+  "keywords": [
+    "railu",
+    "a2a",
+    "agent-to-agent",
+    "agentic",
+    "advertising",
+    "clearing",
+    "escalation"
+  ],
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@railu/agent": "^0.2.0",
+    "@railu/core": "^0.2.0"
+  }
+}

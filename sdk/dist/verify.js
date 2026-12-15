@@ -1,0 +1,97 @@
+// Offline receipt verification (M4). Check a Railu Ed25519 receipt's signature LOCALLY against the exchange's
+// published JWKS — no round-trip to the exchange, so a counterparty proves a clear is authentic without trusting us.
+//
+// This mirrors the server's signing basis EXACTLY (src/index.js: signReceipt / verifyReceipt):
+//   signature = Ed25519 over UTF-8( canonicalJson(receipt without its envelope fields) ), base64url-encoded.
+//   The envelope fields are ONE shared list (./receipt-envelope.ts) that the worker imports too.
+// The public key is the JWK in the exchange's /.well-known/jwks.json whose kid matches the receipt's signature.kid.
+//
+// Runtime: needs WebCrypto with Ed25519 (Node >= 20, modern browsers, Cloudflare Workers). If unavailable, returns a
+// { reason: 'no_webcrypto' } verdict rather than throwing.
+import { signedPart } from './receipt-envelope.js';
+// Canonical JSON — MUST byte-match the server (src/index.js canonicalJson): sort object keys, JSON.stringify primitives.
+function canonicalJson(v) {
+    if (v === null || typeof v !== 'object')
+        return JSON.stringify(v);
+    if (Array.isArray(v))
+        return '[' + v.map(canonicalJson).join(',') + ']';
+    const o = v;
+    return '{' + Object.keys(o).sort().map((k) => JSON.stringify(k) + ':' + canonicalJson(o[k])).join(',') + '}';
+}
+function b64uDecode(str) {
+    let s = String(str || '').replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4)
+        s += '=';
+    const bin = atob(s);
+    const u = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++)
+        u[i] = bin.charCodeAt(i);
+    return u;
+}
+let _jwksCache = null;
+/**
+ * Verify a Railu receipt's Ed25519 signature offline against the exchange's JWKS.
+ * @returns verified (authentic) / fresh (authentic AND unexpired) / a reason when it can't be verified.
+ */
+export async function verifyReceipt(receipt, opts = {}) {
+    const base = { verified: false, fresh: false, expired: false, alg: 'unknown' };
+    if (!receipt || typeof receipt !== 'object')
+        return { ...base, reason: 'no_receipt' };
+    const sig = receipt.signature;
+    if (!sig || typeof sig !== 'object')
+        return { ...base, reason: 'no_signature', note: 'receipt has no signature object' };
+    if (sig.alg !== 'Ed25519') {
+        return { ...base, alg: sig.alg || 'unknown', reason: 'not_independently_verifiable', note: 'legacy HMAC receipt — only Railu can verify it; re-issue to get an Ed25519 receipt' };
+    }
+    let jwks = opts.jwks;
+    if (!jwks) {
+        const f = opts.fetchImpl ?? globalThis.fetch;
+        if (!f)
+            return { ...base, alg: 'Ed25519', reason: 'no_fetch', note: 'no JWKS provided and no fetch available — pass opts.jwks to verify fully offline' };
+        const url = (opts.baseUrl ?? 'https://api.railu.ai').replace(/\/+$/, '') + '/.well-known/jwks.json';
+        if (_jwksCache && _jwksCache.url === url) {
+            jwks = _jwksCache.jwks;
+        }
+        else {
+            try {
+                const r = await f(url);
+                if (!r.ok)
+                    return { ...base, alg: 'Ed25519', reason: 'jwks_fetch_failed', note: `GET ${url} → ${r.status}` };
+                jwks = (await r.json());
+                _jwksCache = { url, jwks };
+            }
+            catch {
+                return { ...base, alg: 'Ed25519', reason: 'jwks_fetch_failed' };
+            }
+        }
+    }
+    const jwk = (jwks.keys || []).find((k) => k.kid === sig.kid && k.kty === 'OKP' && k.crv === 'Ed25519');
+    if (!jwk)
+        return { ...base, alg: 'Ed25519', kid: sig.kid, reason: 'unknown_kid', note: 'the receipt was signed by a key not in this exchange’s JWKS' };
+    const rest = signedPart(receipt); // envelope fields added AFTER signing (the shared list), not in the signed base
+    const now = opts.now ?? Date.now();
+    const expired = receipt.exp ? now > Number(receipt.exp) : false;
+    const subtle = globalThis.crypto && globalThis.crypto.subtle;
+    if (!subtle)
+        return { ...base, alg: 'Ed25519', kid: sig.kid, reason: 'no_webcrypto', note: 'WebCrypto with Ed25519 is unavailable in this runtime (need Node >= 20 or a modern browser)' };
+    try {
+        const key = await subtle.importKey('jwk', { kty: jwk.kty, crv: jwk.crv, x: jwk.x }, { name: 'Ed25519' }, false, ['verify']);
+        const sigBytes = b64uDecode(String(sig.sig));
+        const msgBytes = new TextEncoder().encode(canonicalJson(rest));
+        const ok = await subtle.verify({ name: 'Ed25519' }, key, sigBytes, msgBytes);
+        return {
+            verified: !!ok,
+            fresh: !!ok && !expired,
+            expired,
+            alg: 'Ed25519',
+            kid: sig.kid,
+            note: ok
+                ? (expired ? 'signature valid, but the receipt is past its freshness window — treat as historical, not a new clear' : 'signature valid — an authentic, untampered Railu receipt')
+                : 'signature does not match — the receipt was tampered with or signed by a different key',
+        };
+    }
+    catch {
+        return { ...base, alg: 'Ed25519', kid: sig.kid, reason: 'verify_error' };
+    }
+}
+//# sourceMappingURL=verify.js.map

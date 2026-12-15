@@ -1,0 +1,42 @@
+{
+  "name": "@railu/core",
+  "version": "0.2.0",
+  "description": "Railu execution-layer core \u2014 pure, zero-dep, isomorphic. Agent identity (RFC 9421 Ed25519), detached-clearing (mandate / clear / escalation / reserve), and canonical-JSON signing. The same code Railu runs at the edge, shippable into any BYO agent. Cross-language conformant with railu-core (Python).",
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "Railu",
+  "homepage": "https://railu.ai/developers",
+  "keywords": [
+    "railu",
+    "adcp",
+    "agentic",
+    "advertising",
+    "ed25519",
+    "rfc9421",
+    "clearing",
+    "mcp",
+    "a2a",
+    "capability"
+  ],
+  "sideEffects": false,
+  "exports": {
+    "./adscert.js": "./src/adscert.js",
+    "./agentauth.js": "./src/agentauth.js",
+    "./webbotauth.js": "./src/webbotauth.js",
+    "./clearing.js": "./src/clearing.js",
+    "./delegation.js": "./src/delegation.js",
+    "./fanout.js": "./src/fanout.js",
+    "./reserve.js": "./src/reserve.js",
+    "./fulfillment.js": "./src/fulfillment.js",
+    "./sign.js": "./src/sign.js",
+    "./passport.js": "./src/passport.js"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {}
+}

@@ -1,0 +1,93 @@
+"""Which SDK method covers which /v1 operation.
+
+HAND_OPS: the methods written by hand (the core contract and the long-standing resource groups), operationId -> the
+call path. Every other operation gets a generated method in ``_ops.py`` (scripts/gen_ops.py). tests/test_parity.py
+checks that the two together cover every operation in the contract and that every named method exists.
+"""
+
+HAND_OPS = {
+    "getHealth": "Railu.health",
+    "getOpenApi": "Railu.openapi",
+    "getOpenApiCore": "Railu.openapi_core",
+    "getProducts": "Railu.products.list",
+    "createMediaBuy": "Railu.media_buys.create",
+    "getMediaBuyDelivery": "Railu.media_buys.delivery",
+    "getMediaBuyPacing": "Railu.media_buys.pacing",
+    "connectRegister": "Railu.connect.register",
+    "connectStatus": "Railu.connect.status",
+    "connectCertify": "Railu.connect.certify",
+    "connectPromote": "Railu.connect.promote",
+    "proofMeasure": "Railu.proof.measure",
+    "proofStatus": "Railu.proof.get",
+    "proofReport": "Railu.proof.report",
+    "trustAssess": "Railu.trust.assess",
+    "trustReport": "Railu.trust.report",
+    "createCampaign": "Railu.campaign.create",
+    "listCampaigns": "Railu.campaign.list",
+    "getCampaign": "Railu.campaign.get",
+    "runCampaign": "Railu.campaign.run",
+    "pauseCampaign": "Railu.campaign.pause",
+    "getCampaignDelivery": "Railu.campaign.delivery",
+    "listInventory": "Railu.inventory.list",
+    "createInventory": "Railu.inventory.create",
+    "deleteInventory": "Railu.inventory.delete",
+    "importInventory": "Railu.inventory.import_products",
+    "getSeller": "Railu.seller.get",
+    "putSeller": "Railu.seller.set",
+    "listSellers": "Railu.seller.directory",
+    "listProperties": "Railu.property.list",
+    "createProperty": "Railu.property.create",
+    "deleteProperty": "Railu.property.delete",
+    "verifyProperty": "Railu.property.verify",
+    "getInventoryProduct": "Railu.inventory.get",
+    "getMediaBuyImpressions": "Railu.media_buys.impressions",
+    # Managed control plane (developer parity with the console)
+    "getSellerMandate": "Railu.seller.mandate",
+    "setSellerMandate": "Railu.seller.set_mandate",
+    "getSellerLog": "Railu.seller.log",
+    "sellerDealsRespond": "Railu.seller.deals_respond",
+    "getBuyerMandate": "Railu.buyer.mandate",
+    "setBuyerMandate": "Railu.buyer.set_mandate",
+    "getBuyerLog": "Railu.buyer.log",
+    # Managed Clearing (one-call bundle)
+    "managedClearing": "Railu.execute",
+    # Deals
+    "createDeal": "Railu.deals.create",
+    "listDeals": "Railu.deals.list",
+    "getDeal": "Railu.deals.get",
+    "dealLifecycle": "Railu.deals.lifecycle",
+    "dealDelivery": "Railu.deals.delivery",
+    # Webhooks
+    "createWebhook": "Railu.webhooks.create",
+    "listWebhooks": "Railu.webhooks.list",
+    "deleteWebhook": "Railu.webhooks.delete",
+    "webhookDeliveries": "Railu.webhooks.deliveries",
+    # Settlement v2 — settlements + non-custodial payouts
+    "getSettlements": "Railu.settlements.list",
+    "getSettlement": "Railu.settlements.get",
+    "createPayout": "Railu.payouts.create",
+    "listPayouts": "Railu.payouts.list",
+    "getPayout": "Railu.payouts.get",
+    "markPayoutPaid": "Railu.payouts.mark_paid",
+    # Radar + creatives + diagnostics
+    "getRadar": "Railu.radar.get",
+    "setRadar": "Railu.radar.set",
+    "syncCreatives": "Railu.creatives.sync",
+    "listCreatives": "Railu.creatives.list",
+    "deleteCreative": "Railu.creatives.delete",
+    "getDiagnostics": "Railu.diagnostics.get",
+    # Supply Curator
+    "curatorCandidates": "Railu.curator.candidates",
+    "curatorPublish": "Railu.curator.publish",
+    "getCuratorAuto": "Railu.curator.get_auto",
+    "setCuratorAuto": "Railu.curator.set_auto",
+    "curatorReport": "Railu.curator.report",
+    # Epic 138 (16 Dec 2026): the rest of the core contract
+    "verifyReceipt": "Railu.verify_receipt",
+    "getHello": "Railu.hello_card",
+    "hello": "Railu.hello",
+    "listMediaBuys": "Railu.media_buys.list",
+    "updateMediaBuy": "Railu.media_buys.update",
+    "patchMediaBuy": "Railu.media_buys.patch",
+    "updateCampaign": "Railu.campaign.update",
+}

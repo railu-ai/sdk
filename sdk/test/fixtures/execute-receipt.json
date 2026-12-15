@@ -1,0 +1,56 @@
+{
+  "jti": "c60786ac-4020-4289-ad06-c1d58aae2121",
+  "iat": 1797377547039,
+  "exp": 1797381147039,
+  "schema": 2,
+  "ends": {
+    "inventory": {
+      "domain": null,
+      "kind": "unknown",
+      "verified": "unknown"
+    },
+    "brand": {
+      "adomain": "unknown"
+    },
+    "intermediary": null
+  },
+  "execution_id": "exec_f5998637-755b-49ac-8f00-451398336592",
+  "cleared": true,
+  "mode": "fixed_adhoc",
+  "winner": "sdk-fixture-6b53ed45",
+  "cleared_cpm": 11,
+  "cleared_micro": 11000,
+  "fee_mode": "percent",
+  "fee_bps": 300,
+  "charge_to": "buyer",
+  "pricing_version": "2026.11.25",
+  "fee_micro": 330,
+  "fee_full_micro": 330,
+  "net_micro": 11000,
+  "buyer_total_micro": 11330,
+  "trust": {
+    "ok": true
+  },
+  "proof": {
+    "iid": "a4ae5dfb-538c-431b-8811-98ff2ced3d56"
+  },
+  "settlement": {
+    "id": "stl_f5998637-755b-49ac-8f00-451398336592"
+  },
+  "deal_id": null,
+  "ts": "2026-12-15T23:32:27.039Z",
+  "fee_collected_micro": 0,
+  "fee_collection": "not_debited",
+  "signature": {
+    "alg": "Ed25519",
+    "kid": "key-2026-08",
+    "sig": "r5vlt8lwRL_B250UfDJlxjlTt_X7vTDfVi3hw2OdXS-lgbZtkMTfl2IRyhLhs5YUC-PrnDxXf75tl6Uhc2EiAQ"
+  },
+  "trace": "trc_45f892a9-aca1-4fc9-bc5b-bea0d2624588",
+  "verify": "https://api.railu.ai/v1/execute/verify",
+  "tracking": {
+    "impression": "https://api.railu.ai/track/imp?iid=a4ae5dfb-538c-431b-8811-98ff2ced3d56&exp=1797399147039&sig=mi2llaj6DG_rsjiY8YsJUsutjxsyBbgpnneNGDPaZiE&pm=11000&pn=sdk-fixture-6b53ed45&sb=1&md=external",
+    "media": "https://api.railu.ai/track/media?iid=a4ae5dfb-538c-431b-8811-98ff2ced3d56&exp=1797399147039&sig=mi2llaj6DG_rsjiY8YsJUsutjxsyBbgpnneNGDPaZiE&pm=11000&pn=sdk-fixture-6b53ed45&sb=1&md=external",
+    "status": "https://api.railu.ai/track/status?iid=a4ae5dfb-538c-431b-8811-98ff2ced3d56"
+  }
+}
