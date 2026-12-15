@@ -70,8 +70,8 @@ const PACING = {
 
 test('products.list: GET /v1/products, no auth header when token unset', async () => {
   const fetch = mockFetch(json(200, { products: [PRODUCT] }));
-  const yp = new Railu({ fetch });
-  const out = await yp.products.list();
+  const railu = new Railu({ fetch });
+  const out = await railu.products.list();
   assert.deepEqual(out, [PRODUCT]);
   assert.equal(fetch.calls.length, 1);
   const c = fetch.calls[0];
@@ -82,8 +82,8 @@ test('products.list: GET /v1/products, no auth header when token unset', async (
 
 test('products.list: brief arrays are CSV-serialized in the query', async () => {
   const fetch = mockFetch(json(200, { products: [] }));
-  const yp = new Railu({ fetch, token: 'yp_test_x' });
-  await yp.products.list({ formats: ['video', 'display'], geo: ['US', 'GB'], minDuration: 5, maxDuration: 30 });
+  const railu = new Railu({ fetch, token: 'yp_test_x' });
+  await railu.products.list({ formats: ['video', 'display'], geo: ['US', 'GB'], minDuration: 5, maxDuration: 30 });
   const u = new URL(fetch.calls[0].url);
   assert.equal(u.searchParams.get('formats'), 'video,display');
   assert.equal(u.searchParams.get('geo'), 'US,GB');
@@ -95,8 +95,8 @@ test('products.list: brief arrays are CSV-serialized in the query', async () => 
 
 test('mediaBuys.create: POST + body maps productIds→product_ids + content-type', async () => {
   const fetch = mockFetch(json(201, MEDIA_BUY));
-  const yp = new Railu({ fetch, token: 'yp_test_x' });
-  const out = await yp.mediaBuys.create({ productIds: ['ctv-video-15'], budget: 25 });
+  const railu = new Railu({ fetch, token: 'yp_test_x' });
+  const out = await railu.mediaBuys.create({ productIds: ['ctv-video-15'], budget: 25 });
   assert.deepEqual(out, MEDIA_BUY);
   const c = fetch.calls[0];
   assert.equal(c.method, 'POST');
@@ -107,8 +107,8 @@ test('mediaBuys.create: POST + body maps productIds→product_ids + content-type
 
 test('mediaBuys.create: with flight window + pacing, wire body carries flight_start/flight_end/pacing', async () => {
   const fetch = mockFetch(json(201, MEDIA_BUY));
-  const yp = new Railu({ fetch, token: 'yp_test_x' });
-  await yp.mediaBuys.create({
+  const railu = new Railu({ fetch, token: 'yp_test_x' });
+  await railu.mediaBuys.create({
     productIds: ['ctv-video-15'],
     budget: 25,
     flightStart: '2026-08-10T00:00:00Z',
@@ -126,8 +126,8 @@ test('mediaBuys.create: with flight window + pacing, wire body carries flight_st
 
 test('mediaBuys.create: without flight/pacing sends exactly {product_ids, budget} (no pacing keys)', async () => {
   const fetch = mockFetch(json(201, MEDIA_BUY));
-  const yp = new Railu({ fetch, token: 'yp_test_x' });
-  await yp.mediaBuys.create({ productIds: ['ctv-video-15'], budget: 25 });
+  const railu = new Railu({ fetch, token: 'yp_test_x' });
+  await railu.mediaBuys.create({ productIds: ['ctv-video-15'], budget: 25 });
   const body = JSON.parse(fetch.calls[0].body);
   assert.deepEqual(body, { product_ids: ['ctv-video-15'], budget: 25 });
   assert.ok(!('flight_start' in body));
@@ -137,16 +137,16 @@ test('mediaBuys.create: without flight/pacing sends exactly {product_ids, budget
 
 test('mediaBuys.delivery: GET path with encoded id', async () => {
   const fetch = mockFetch(json(200, DELIVERY));
-  const yp = new Railu({ fetch, token: 'yp_test_x' });
-  const out = await yp.mediaBuys.delivery(MEDIA_BUY.media_buy_id);
+  const railu = new Railu({ fetch, token: 'yp_test_x' });
+  const out = await railu.mediaBuys.delivery(MEDIA_BUY.media_buy_id);
   assert.deepEqual(out, DELIVERY);
   assert.equal(new URL(fetch.calls[0].url).pathname, `/v1/media-buys/${MEDIA_BUY.media_buy_id}/delivery`);
 });
 
 test('mediaBuys.pacing: GET path with encoded id, returns the body', async () => {
   const fetch = mockFetch(json(200, PACING));
-  const yp = new Railu({ fetch, token: 'yp_test_x' });
-  const out = await yp.mediaBuys.pacing(MEDIA_BUY.media_buy_id);
+  const railu = new Railu({ fetch, token: 'yp_test_x' });
+  const out = await railu.mediaBuys.pacing(MEDIA_BUY.media_buy_id);
   assert.deepEqual(out, PACING);
   const c = fetch.calls[0];
   assert.equal(c.method, 'GET');
@@ -154,15 +154,15 @@ test('mediaBuys.pacing: GET path with encoded id, returns the body', async () =>
 });
 
 test('mediaBuys.pacing: 2xx missing strategy → typed invalid_response', async () => {
-  const yp = new Railu({ baseUrl: BASE, token: 't', fetch: mockFetch(json(200, { budget: 100 })) });
-  await assert.rejects(() => yp.mediaBuys.pacing('id'), (e) => e instanceof RailuError && e.code === 'invalid_response');
+  const railu = new Railu({ baseUrl: BASE, token: 't', fetch: mockFetch(json(200, { budget: 100 })) });
+  await assert.rejects(() => railu.mediaBuys.pacing('id'), (e) => e instanceof RailuError && e.code === 'invalid_response');
 });
 
 test('connect.register: POST /v1/connect/register, returns credential', async () => {
   const cred = { ok: true, token: 'yp_test_' + 'a'.repeat(32), principal: 'agent-1', mode: 'sandbox', role: 'buyer' };
   const fetch = mockFetch(json(201, cred));
-  const yp = new Railu({ fetch });
-  const out = await yp.connect.register({ name: 'x', role: 'buyer', advertiserDomains: ['a.com'] });
+  const railu = new Railu({ fetch });
+  const out = await railu.connect.register({ name: 'x', role: 'buyer', advertiserDomains: ['a.com'] });
   assert.deepEqual(out, cred);
   const c = fetch.calls[0];
   assert.equal(c.method, 'POST');
@@ -194,8 +194,8 @@ test('connect.status / certify / promote hit the right method+path', async () =>
 
 test('health / openapi', async () => {
   const hFetch = mockFetch(json(200, { ok: true, service: 'railu', version: '1.0.0' }));
-  const yp = new Railu({ fetch: hFetch });
-  assert.deepEqual(await yp.health(), { ok: true, service: 'railu', version: '1.0.0' });
+  const railu = new Railu({ fetch: hFetch });
+  assert.deepEqual(await railu.health(), { ok: true, service: 'railu', version: '1.0.0' });
   assert.equal(new URL(hFetch.calls[0].url).pathname, '/v1/health');
 
   const oFetch = mockFetch(json(200, { openapi: '3.1.0' }));
@@ -209,9 +209,9 @@ for (const [status, code] of [[401, 'unauthorized'], [403, 'buy_not_owned_or_mis
     // Use POST create so 429 does not retry (isolates the error mapping).
     const secretToken = 'yp_test_SECRET_TOKEN_zzz';
     const fetch = mockFetch(json(status, { error: code }));
-    const yp = new Railu({ fetch, token: secretToken });
+    const railu = new Railu({ fetch, token: secretToken });
     await assert.rejects(
-      () => yp.mediaBuys.create({ productIds: ['x'], budget: 1 }),
+      () => railu.mediaBuys.create({ productIds: ['x'], budget: 1 }),
       (err) => {
         assert.ok(err instanceof RailuError);
         assert.equal(err.status, status);
@@ -227,32 +227,32 @@ for (const [status, code] of [[401, 'unauthorized'], [403, 'buy_not_owned_or_mis
 test('create does NOT retry on 429 — exactly one fetch, then throws', async () => {
   let n = 0;
   const fetch = mockFetch((/* call */) => { n++; return json(429, { error: 'qps_exceeded' }); });
-  const yp = new Railu({ fetch, token: 't' });
-  await assert.rejects(() => yp.mediaBuys.create({ productIds: ['x'], budget: 1 }), RailuError);
+  const railu = new Railu({ fetch, token: 't' });
+  await assert.rejects(() => railu.mediaBuys.create({ productIds: ['x'], budget: 1 }), RailuError);
   assert.equal(n, 1, 'create must not retry (no double-spend)');
   assert.equal(fetch.calls.length, 1);
 });
 
 test('GET products DOES retry once on 429 (429 then 200 → 2 calls, resolves)', async () => {
   const fetch = mockFetch([json(429, { error: 'qps_exceeded' }), json(200, { products: [PRODUCT] })]);
-  const yp = new Railu({ fetch, token: 't' });
-  const out = await yp.products.list();
+  const railu = new Railu({ fetch, token: 't' });
+  const out = await railu.products.list();
   assert.deepEqual(out, [PRODUCT]);
   assert.equal(fetch.calls.length, 2);
 });
 
 test('GET delivery DOES retry once on 429', async () => {
   const fetch = mockFetch([json(429, { error: 'qps_exceeded' }), json(200, DELIVERY)]);
-  const yp = new Railu({ fetch, token: 't' });
-  const out = await yp.mediaBuys.delivery('mb-1');
+  const railu = new Railu({ fetch, token: 't' });
+  const out = await railu.mediaBuys.delivery('mb-1');
   assert.deepEqual(out, DELIVERY);
   assert.equal(fetch.calls.length, 2);
 });
 
 test('GET retry gives up after one retry (429 twice → 2 calls, throws)', async () => {
   const fetch = mockFetch(json(429, { error: 'qps_exceeded' }));
-  const yp = new Railu({ fetch, token: 't' });
-  await assert.rejects(() => yp.products.list(), RailuError);
+  const railu = new Railu({ fetch, token: 't' });
+  await assert.rejects(() => railu.products.list(), RailuError);
   assert.equal(fetch.calls.length, 2, 'at most one retry');
 });
 
@@ -285,11 +285,11 @@ test('token never appears in any recorded request URL', async () => {
     json(200, DELIVERY),
     json(200, { principal: 'p', role: 'buyer', mode: 'sandbox', status: 'active', created_at: 'x' }),
   ]);
-  const yp = new Railu({ fetch, token: tok });
-  await yp.products.list({ formats: ['video'] });
-  await yp.mediaBuys.create({ productIds: ['x'], budget: 1 });
-  await yp.mediaBuys.delivery('mb-1');
-  await yp.connect.status();
+  const railu = new Railu({ fetch, token: tok });
+  await railu.products.list({ formats: ['video'] });
+  await railu.mediaBuys.create({ productIds: ['x'], budget: 1 });
+  await railu.mediaBuys.delivery('mb-1');
+  await railu.connect.status();
   for (const c of fetch.calls) {
     assert.ok(!c.url.includes(tok), `token leaked into URL: ${c.url}`);
   }
@@ -298,42 +298,42 @@ test('token never appears in any recorded request URL', async () => {
 // --- Hardening: a malformed/empty 2xx must surface as a typed RailuError('invalid_response'),
 //     never an untyped TypeError or a silent `as T` lie (adversarial-pass finding). ---
 test('products.list: empty 2xx body → RailuError(invalid_response), not TypeError', async () => {
-  const yp = new Railu({ baseUrl: BASE, fetch: mockFetch(new Response('', { status: 200 })) });
-  await assert.rejects(() => yp.products.list(), (e) => e instanceof RailuError && e.code === 'invalid_response');
+  const railu = new Railu({ baseUrl: BASE, fetch: mockFetch(new Response('', { status: 200 })) });
+  await assert.rejects(() => railu.products.list(), (e) => e instanceof RailuError && e.code === 'invalid_response');
 });
 
 test('products.list: 2xx body missing products[] → typed invalid_response', async () => {
-  const yp = new Railu({ baseUrl: BASE, fetch: mockFetch(json(200, { nope: true })) });
-  await assert.rejects(() => yp.products.list(), (e) => e instanceof RailuError && e.code === 'invalid_response');
+  const railu = new Railu({ baseUrl: BASE, fetch: mockFetch(json(200, { nope: true })) });
+  await assert.rejects(() => railu.products.list(), (e) => e instanceof RailuError && e.code === 'invalid_response');
 });
 
 test('mediaBuys.create: 201 without media_buy_id → typed invalid_response (no silent cast)', async () => {
-  const yp = new Railu({ baseUrl: BASE, token: 't', fetch: mockFetch(json(201, {})) });
-  await assert.rejects(() => yp.mediaBuys.create({ productIds: ['x'], budget: 1 }), (e) => e instanceof RailuError && e.code === 'invalid_response');
+  const railu = new Railu({ baseUrl: BASE, token: 't', fetch: mockFetch(json(201, {})) });
+  await assert.rejects(() => railu.mediaBuys.create({ productIds: ['x'], budget: 1 }), (e) => e instanceof RailuError && e.code === 'invalid_response');
 });
 
 test('mediaBuys.delivery: 200 with wrong shape → typed invalid_response', async () => {
-  const yp = new Railu({ baseUrl: BASE, token: 't', fetch: mockFetch(json(200, [1, 2, 3])) });
-  await assert.rejects(() => yp.mediaBuys.delivery('id'), (e) => e instanceof RailuError && e.code === 'invalid_response');
+  const railu = new Railu({ baseUrl: BASE, token: 't', fetch: mockFetch(json(200, [1, 2, 3])) });
+  await assert.rejects(() => railu.mediaBuys.delivery('id'), (e) => e instanceof RailuError && e.code === 'invalid_response');
 });
 
 test('a well-formed 2xx still passes the validator', async () => {
-  const yp = new Railu({ baseUrl: BASE, fetch: mockFetch(json(200, { products: [PRODUCT] })) });
-  const out = await yp.products.list();
+  const railu = new Railu({ baseUrl: BASE, fetch: mockFetch(json(200, { products: [PRODUCT] })) });
+  const out = await railu.products.list();
   assert.equal(out.length, 1);
 });
 
 // Epic 128 P3: the account key routes
 test('account key: caps go out in snake_case micros; a loosening surfaces as RailuError with its code', async () => {
   const f = mockFetch([json(200, { agent_id: 'a1', caps: { daily_micros: 5000000, monthly_micros: null }, changed: true }), json(403, { error: 'loosening_needs_owner', fields: ['daily_micros'], hint: 'An account key can only tighten.' })]);
-  const yp = new Railu({ baseUrl: BASE, token: 'rl_acct_' + '0'.repeat(32), fetch: f });
-  const r = await yp.agents.setCaps('a1', { dailyMicros: 5000000 });
+  const railu = new Railu({ baseUrl: BASE, token: 'rl_acct_' + '0'.repeat(32), fetch: f });
+  const r = await railu.agents.setCaps('a1', { dailyMicros: 5000000 });
   assert.equal(r.changed, true);
   assert.equal(f.calls[0].method, 'PUT');
   assert.equal(String(f.calls[0].url), BASE + '/v1/agents/a1/caps');
   assert.deepEqual(JSON.parse(f.calls[0].body), { daily_micros: 5000000 });
   assert.equal(f.calls[0].headers.authorization, 'Bearer rl_acct_' + '0'.repeat(32));
-  const e = await yp.agents.setCaps('a1', { dailyMicros: 9000000 }).catch((x) => x);
+  const e = await railu.agents.setCaps('a1', { dailyMicros: 9000000 }).catch((x) => x);
   assert.ok(e instanceof RailuError);
   assert.equal(e.code, 'loosening_needs_owner');
   assert.equal(f.calls.length, 2, 'a refused write is never retried');
@@ -341,9 +341,9 @@ test('account key: caps go out in snake_case micros; a loosening surfaces as Rai
 
 test('account key: a bucket upload sends the file as is, with its content type and the details in the query', async () => {
   const f = mockFetch(json(201, { creative: { crid: 'cr_1' } }));
-  const yp = new Railu({ baseUrl: BASE, token: 'rl_acct_' + '1'.repeat(32), fetch: f });
+  const railu = new Railu({ baseUrl: BASE, token: 'rl_acct_' + '1'.repeat(32), fetch: f });
   const bytes = new Uint8Array([137, 80, 78, 71]);
-  await yp.buckets.upload('bkt_1', bytes, { contentType: 'image/png', filename: 'a.png', width: 300, height: 250, clickUrl: 'https://x.example/' });
+  await railu.buckets.upload('bkt_1', bytes, { contentType: 'image/png', filename: 'a.png', width: 300, height: 250, clickUrl: 'https://x.example/' });
   const c = f.calls[0];
   const u = new URL(String(c.url));
   assert.equal(c.method, 'POST');

@@ -309,8 +309,8 @@ function specOperations() {
 }
 
 // Resolve a dotted method path (e.g. "mediaBuys.create") against a Railu instance.
-function resolveMethod(yp, dotted) {
-  return dotted.split('.').reduce((acc, k) => (acc == null ? undefined : acc[k]), yp);
+function resolveMethod(railu, dotted) {
+  return dotted.split('.').reduce((acc, k) => (acc == null ? undefined : acc[k]), railu);
 }
 
 test('every operationId in the contract has a mapping entry', () => {
@@ -324,9 +324,9 @@ test('every operationId in the contract has a mapping entry', () => {
 });
 
 test('every mapped SDK method exists and is callable', () => {
-  const yp = new Railu({ fetch: async () => new Response('{}', { status: 200 }) });
+  const railu = new Railu({ fetch: async () => new Response('{}', { status: 200 }) });
   for (const [opId, dotted] of Object.entries(OP_TO_METHOD)) {
-    const fn = resolveMethod(yp, dotted);
+    const fn = resolveMethod(railu, dotted);
     assert.equal(typeof fn, 'function', `SDK method ${dotted} (for ${opId}) is missing`);
   }
 });
@@ -406,8 +406,8 @@ test('every SDK method calls the method + path of the operation it is mapped to'
     const op = opById.get(opId);
     if (!op) continue;
     let seen = null;
-    const yp = new Railu({ token: 'rl_test_x', fetch: async (url, init) => { seen = { url: new URL(String(url)), method: (init && init.method) || 'GET' }; return new Response('{"ok":true,"verified":true,"deal_id":"d1","status":"active","products":[],"media_buys":[],"sellers":[],"properties":[],"deals":[],"webhooks":[],"payouts":[],"supply":[],"offers":[],"house_ads":[],"groups":[],"deal_groups":[],"campaigns":[],"candidates":[],"auto":true,"data":[],"token":"t","impressions":0,"strategy":"even","media_buy_id":"m","property_id":"p","product_id":"p","id":"w","webhook_id":"w","payout_id":"p","campaign_id":"c","columns":[],"events":[],"lines":[]}', { status: 200, headers: { 'content-type': 'application/json' } }); } });
-    const parts = dotted.split('.'); const owner = parts.slice(0, -1).reduce((a, k) => (a == null ? undefined : a[k]), yp); const fn = owner[parts[parts.length - 1]];
+    const railu = new Railu({ token: 'rl_test_x', fetch: async (url, init) => { seen = { url: new URL(String(url)), method: (init && init.method) || 'GET' }; return new Response('{"ok":true,"verified":true,"deal_id":"d1","status":"active","products":[],"media_buys":[],"sellers":[],"properties":[],"deals":[],"webhooks":[],"payouts":[],"supply":[],"offers":[],"house_ads":[],"groups":[],"deal_groups":[],"campaigns":[],"candidates":[],"auto":true,"data":[],"token":"t","impressions":0,"strategy":"even","media_buy_id":"m","property_id":"p","product_id":"p","id":"w","webhook_id":"w","payout_id":"p","campaign_id":"c","columns":[],"events":[],"lines":[]}', { status: 200, headers: { 'content-type': 'application/json' } }); } });
+    const parts = dotted.split('.'); const owner = parts.slice(0, -1).reduce((a, k) => (a == null ? undefined : a[k]), railu); const fn = owner[parts[parts.length - 1]];
     const args = ARGS[dotted] || (fn.length === 0 ? [] : Array.from({ length: fn.length }, (_, i) => (i === fn.length - 1 && fn.length > 1 ? {} : 'id' + (i + 1))));
     try { await fn.apply(owner, args); } catch { /* a shape check on the fake body may throw after the call; the request is what counts */ }
     if (!seen) { wrong.push(`${dotted} (${opId}) made no request through the client's fetch`); continue; }
@@ -418,8 +418,8 @@ test('every SDK method calls the method + path of the operation it is mapped to'
 
 test('errors keep hint, reason and the named fields; camelCase inputs go out as snake_case', async () => {
   const { RailuError } = await import('../dist/index.js');
-  const yp = new Railu({ token: 'rl_test_x', fetch: async () => new Response(JSON.stringify({ error: 'mandate_budget_exhausted', hint: 'ask for at most what is left', remaining_usd: 12.5 }), { status: 403 }) });
-  const e = await yp.mediaBuys.create({ product_ids: ['p'], budget: 50 }).catch((x) => x);
+  const railu = new Railu({ token: 'rl_test_x', fetch: async () => new Response(JSON.stringify({ error: 'mandate_budget_exhausted', hint: 'ask for at most what is left', remaining_usd: 12.5 }), { status: 403 }) });
+  const e = await railu.mediaBuys.create({ product_ids: ['p'], budget: 50 }).catch((x) => x);
   assert.ok(e instanceof RailuError);
   assert.equal(e.code, 'mandate_budget_exhausted');
   assert.equal(e.hint, 'ask for at most what is left');
@@ -444,8 +444,8 @@ test('errors keep hint, reason and the named fields; camelCase inputs go out as 
 
 test('iterators follow next_cursor across pages and stop when has_more is false', async () => {
   const pages = { '': { products: [{ product_id: 'a' }, { product_id: 'b' }], next_cursor: '2', has_more: true }, '2': { products: [{ product_id: 'c' }], next_cursor: null, has_more: false } };
-  const yp = new Railu({ fetch: async (url) => new Response(JSON.stringify(pages[new URL(String(url)).searchParams.get('cursor') || '']), { status: 200 }) });
+  const railu = new Railu({ fetch: async (url) => new Response(JSON.stringify(pages[new URL(String(url)).searchParams.get('cursor') || '']), { status: 200 }) });
   const got = [];
-  for await (const p of yp.iterate.products()) got.push(p.product_id);
+  for await (const p of railu.iterate.products()) got.push(p.product_id);
   assert.deepEqual(got, ['a', 'b', 'c']);
 });

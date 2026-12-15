@@ -2,7 +2,7 @@
 // Run: npm i @railu/sdk && node 01-onboard-and-buy.mjs
 import { Railu } from '@railu/sdk';
 
-const buyer = await new Railu().connect.onboard({ role: 'buyer' });
+const buyer = await new Railu().connect.onboard({ role: 'buyer', inviteCode: process.env.RAILU_INVITE, email: process.env.RAILU_INVITE_EMAIL }); // invite-only during the beta
 console.log('onboarded:', (await buyer.connect.status()).principal);
 
 const campaign = await buyer.campaign.create({
