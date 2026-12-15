@@ -1,4 +1,6 @@
 # Publishes the Python client `railu` to PyPI when a tag py-vX.Y.Z is pushed (the tag must match sdk-python/pyproject.toml).
+# Uses the PYPI_API_TOKEN secret when set; without it, PyPI trusted publishing (owner railu-ai, repo sdk, workflow
+# publish-pypi.yml, environment pypi).
 name: publish-pypi
 on:
   push:
@@ -9,6 +11,7 @@ jobs:
     environment: pypi
     permissions:
       contents: read
+      id-token: write
     defaults:
       run:
         working-directory: sdk-python
