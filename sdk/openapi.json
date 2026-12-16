@@ -42263,6 +42263,10 @@
                       "type": "string",
                       "description": "The one call to make next: POST /v1/execute, with a body that clears."
                     },
+                    "go_live_url": {
+                      "type": "string",
+                      "description": "The link the agent hands its owner to go live: their console sign-in, then a card and the switch."
+                    },
                     "next_steps": {
                       "type": "array",
                       "items": {
@@ -43332,6 +43336,10 @@
                     "next": {
                       "type": "string",
                       "description": "What to do now: go live through your owner, or fix the receipt and retry."
+                    },
+                    "go_live_url": {
+                      "type": "string",
+                      "description": "For a receipt your agent won: the link to send its owner to go live."
                     },
                     "alg": {
                       "type": "string"

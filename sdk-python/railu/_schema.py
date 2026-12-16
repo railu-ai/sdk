@@ -105,6 +105,7 @@ class RegisterResult(TypedDict, total=False):
     spend_cap: float
     spend_cap_currency: str
     next: str
+    go_live_url: str
     next_steps: list[str]
     docs: str
 

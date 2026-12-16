@@ -29501,6 +29501,8 @@ export interface operations {
                         spend_cap_currency?: string;
                         /** @description The one call to make next: POST /v1/execute, with a body that clears. */
                         next?: string;
+                        /** @description The link the agent hands its owner to go live: their console sign-in, then a card and the switch. */
+                        go_live_url?: string;
                         /** @description The longer road for this role. */
                         next_steps?: string[];
                         docs?: string;
@@ -30093,6 +30095,8 @@ export interface operations {
                         verified: boolean;
                         /** @description What to do now: go live through your owner, or fix the receipt and retry. */
                         next?: string;
+                        /** @description For a receipt your agent won: the link to send its owner to go live. */
+                        go_live_url?: string;
                         alg?: string;
                         kid?: string;
                         expired?: boolean;
