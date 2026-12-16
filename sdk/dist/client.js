@@ -127,14 +127,17 @@ export class Railu {
                 validate: (b) => isRecord(b) && typeof b.impressions === 'number',
             });
         },
-        /** GET /v1/media-buys/{id}/impressions — the immutable per-impression ledger (owner-only). */
-        impressions: async (mediaBuyId) => {
+        /** GET /v1/media-buys/{id}/impressions — one page of the whole per-impression ledger (owner-only, no row cap). Pass `next_cursor` back as `cursor` until it is null. */
+        impressions: async (mediaBuyId, opts = {}) => {
             return this.request({
                 method: 'GET',
                 path: `/v1/media-buys/${encodeURIComponent(mediaBuyId)}/impressions`,
+                query: { cursor: opts.cursor, limit: opts.limit != null ? String(opts.limit) : undefined, outcome: opts.outcome },
                 validate: isRecord,
             });
         },
+        /** GET /v1/media-buys/{id}/impressions.csv — the whole ledger as CSV text (every page). */
+        impressionsCsv: async (mediaBuyId, opts = {}) => this.fetchRaw(`/v1/media-buys/${encodeURIComponent(mediaBuyId)}/impressions.csv` + (opts.outcome ? '?outcome=' + opts.outcome : '')),
         /** POST /v1/media-buys/{id}/outcomes/aggregate — a model, clean-room or lift-study result for the buy, its own column. */
         uploadAggregateOutcome: async (mediaBuyId, input) => this.request({ method: 'POST', path: `/v1/media-buys/${encodeURIComponent(mediaBuyId)}/outcomes/aggregate`, body: input, validate: isRecord }),
         /** PATCH /v1/media-buys/{id}/outcomes — the buy's attribution windows (click_days, view_days). */
@@ -910,6 +913,8 @@ export class Railu {
         root: async (day) => this.request({ method: 'GET', path: `/v1/ledger/roots/${this.seg(day)}`, validate: isRecord }),
         /** GET /v1/ledger/proof?key= — the inclusion proof for one ledger key. */
         proof: async (key) => this.request({ method: 'GET', path: '/v1/ledger/proof', query: this.q({ key }), validate: isRecord }),
+        /** GET /v1/ledger/impression-proof?iid= — one impression's row, Merkle path and signed segment; check it with verifyImpressionProof(). */
+        impressionProof: async (iid) => this.request({ method: 'GET', path: '/v1/ledger/impression-proof', query: this.q({ iid }), validate: isRecord }),
     };
     /** Third-party verification defaults (per account, per buy). */
     verification = {

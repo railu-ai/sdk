@@ -114,3 +114,45 @@ export async function verifyReceipt(receipt: any, opts: VerifyReceiptOptions = {
     return { ...base, alg: 'Ed25519', kid: sig.kid, reason: 'verify_error' };
   }
 }
+
+// ---- Epic 136 P2: one impression's place in its buy's signed ledger, checked without Railu ----
+export interface ImpressionProofVerification { verified: boolean; leaf_ok: boolean; path_ok: boolean; signature_ok: boolean; kid?: string; reason?: string }
+
+async function sha256Hex(text: string): Promise<string> {
+  const d = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text) as unknown as BufferSource);
+  return Array.from(new Uint8Array(d)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+async function loadJwks(opts: VerifyReceiptOptions): Promise<Jwks | null> {
+  if (opts.jwks) return opts.jwks;
+  const f = opts.fetchImpl ?? (globalThis.fetch as typeof fetch); if (!f) return null;
+  const url = (opts.baseUrl ?? 'https://api.railu.ai').replace(/\/+$/, '') + '/.well-known/jwks.json';
+  if (_jwksCache && _jwksCache.url === url) return _jwksCache.jwks;
+  try { const r = await f(url); if (!r.ok) return null; const jwks = (await r.json()) as Jwks; _jwksCache = { url, jwks }; return jwks; } catch { return null; }
+}
+
+/**
+ * Check a proof from `GET /v1/ledger/impression-proof`: sha256(row) is the leaf, the path folds to the segment's root,
+ * and the root's head is signed by a key in the exchange's JWKS. Pass `opts.jwks` to check fully offline.
+ */
+export async function verifyImpressionProof(proof: any, opts: VerifyReceiptOptions = {}): Promise<ImpressionProofVerification> {
+  const no = (reason: string, extra: Partial<ImpressionProofVerification> = {}): ImpressionProofVerification => ({ verified: false, leaf_ok: false, path_ok: false, signature_ok: false, reason, ...extra });
+  if (!proof || typeof proof !== 'object') return no('no_proof');
+  if (proof.sealed !== true) return no('not_sealed');
+  if (!globalThis.crypto || !globalThis.crypto.subtle) return no('no_webcrypto');
+  const head = proof.segment && proof.segment.head, sig = proof.segment && proof.segment.signature;
+  if (!head || !sig || typeof proof.row !== 'string') return no('incomplete');
+  const leaf = await sha256Hex(proof.row); const leaf_ok = leaf === proof.leaf;
+  let h = leaf; for (const st of proof.path || []) h = st.side === 'right' ? await sha256Hex(h + st.hash) : await sha256Hex(st.hash + h);
+  const path_ok = h === head.root;
+  if (sig.alg !== 'Ed25519') return no('not_independently_verifiable', { leaf_ok, path_ok });
+  const jwks = await loadJwks(opts); if (!jwks) return no('jwks_unavailable', { leaf_ok, path_ok });
+  const jwk = (jwks.keys || []).find((k) => k.kid === sig.kid && k.kty === 'OKP' && k.crv === 'Ed25519');
+  if (!jwk) return no('unknown_kid', { leaf_ok, path_ok, kid: sig.kid });
+  let signature_ok = false;
+  try {
+    const key = await globalThis.crypto.subtle.importKey('jwk', { kty: jwk.kty, crv: jwk.crv, x: jwk.x }, { name: 'Ed25519' }, false, ['verify']);
+    signature_ok = await globalThis.crypto.subtle.verify({ name: 'Ed25519' }, key, b64uDecode(String(sig.sig)) as unknown as BufferSource, new TextEncoder().encode(canonicalJson(head)) as unknown as BufferSource);
+  } catch { signature_ok = false; }
+  const verified = leaf_ok && path_ok && signature_ok;
+  return { verified, leaf_ok, path_ok, signature_ok, kid: sig.kid, ...(verified ? {} : { reason: !leaf_ok ? 'leaf_mismatch' : !path_ok ? 'path_mismatch' : 'bad_signature' }) };
+}

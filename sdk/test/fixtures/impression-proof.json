@@ -1,0 +1,72 @@
+{
+ "proof": {
+  "media_buy_id": "mb_fixture",
+  "sealed": true,
+  "iid": "imp_fix_3",
+  "row": "{\"buyer_total_micro\":1203,\"fee_micro\":0,\"geo\":\"US\",\"iid\":\"imp_fix_3\",\"k\":\"billed\",\"mode\":\"sandbox\",\"n\":3,\"net_micro\":1203,\"price_micro\":1203,\"signal\":\"impression\",\"ts\":1797429017324}",
+  "leaf": "831b66bbfac0a7b463fd1feb92e882b33a6975df5202d01edcb905f8e9622ace",
+  "index": 3,
+  "path": [
+   {
+    "side": "left",
+    "hash": "d0a499ac7a654f1c85181ce7b21dac77274fa5d5cf4903b74e4c80db4a88e3d6"
+   },
+   {
+    "side": "left",
+    "hash": "b414758c819eb7d64b149e74870f73133488973482089b01d53b26fcff2b6205"
+   },
+   {
+    "side": "right",
+    "hash": "8bd306b6db1b83e423e26a2dc4782ec103e9b3ff9d5bbe07aafc100ccd03ccd8"
+   }
+  ],
+  "segment": {
+   "file": "ledger/buy/mb_fixture/0000000000.ndjson.gz",
+   "head": {
+    "v": 1,
+    "kind": "railu.ledger.segment",
+    "buy": "mb_fixture",
+    "seq": 0,
+    "count": 6,
+    "n_first": 0,
+    "n_last": 5,
+    "root": "8b2b06016e78b5e9fbd1779753f0f51803903184b19d543bf71056c2af96ce7d",
+    "prev_root": null,
+    "first_ts": 1797429017323,
+    "last_ts": 1797429017324,
+    "billed_n": 6,
+    "billed_micro": 7215,
+    "sealed_at": 1797429017325,
+    "leaf": "sha256(canonical row JSON, keys sorted)"
+   },
+   "signature": {
+    "alg": "Ed25519",
+    "kid": "fixture-kid",
+    "sig": "ztfiV9Y6taB3_sS6tiq9Wgq1zy8kqoYxYqUUT1kpcBusYcSSB3ZvEoIWfMllqpJwtPMYDpEfiidnX2WLlR0nAg"
+   }
+  },
+  "chain": [
+   {
+    "seq": 0,
+    "root": "8b2b06016e78b5e9fbd1779753f0f51803903184b19d543bf71056c2af96ce7d",
+    "prev_root": null,
+    "count": 6,
+    "first_ts": 1797429017323,
+    "last_ts": 1797429017324
+   }
+  ],
+  "other_rows": 0
+ },
+ "jwks": {
+  "keys": [
+   {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "P2gVXMsat4eIf7MJ4TnU35cZetkbN3HY_jpbLjrDm_U",
+    "kid": "fixture-kid",
+    "alg": "EdDSA",
+    "use": "sig"
+   }
+  ]
+ }
+}

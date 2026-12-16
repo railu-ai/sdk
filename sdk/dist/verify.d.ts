@@ -33,4 +33,17 @@ export interface VerifyReceiptOptions {
  * @returns verified (authentic) / fresh (authentic AND unexpired) / a reason when it can't be verified.
  */
 export declare function verifyReceipt(receipt: any, opts?: VerifyReceiptOptions): Promise<ReceiptVerification>;
+export interface ImpressionProofVerification {
+    verified: boolean;
+    leaf_ok: boolean;
+    path_ok: boolean;
+    signature_ok: boolean;
+    kid?: string;
+    reason?: string;
+}
+/**
+ * Check a proof from `GET /v1/ledger/impression-proof`: sha256(row) is the leaf, the path folds to the segment's root,
+ * and the root's head is signed by a key in the exchange's JWKS. Pass `opts.jwks` to check fully offline.
+ */
+export declare function verifyImpressionProof(proof: any, opts?: VerifyReceiptOptions): Promise<ImpressionProofVerification>;
 //# sourceMappingURL=verify.d.ts.map

@@ -133,6 +133,11 @@ class _GeneratedOps:
         query = {k: v for k, v in {"key": key}.items() if v is not None}
         return self._request("GET", "/v1/ledger/proof", query=query or None)  # type: ignore[attr-defined]
 
+    def get_impression_proof(self, *, iid: Any) -> Any:
+        """GET /v1/ledger/impression-proof — Prove one impression is in its buy's signed ledger, offline"""
+        query = {k: v for k, v in {"iid": iid}.items() if v is not None}
+        return self._request("GET", "/v1/ledger/impression-proof", query=query or None)  # type: ignore[attr-defined]
+
     def get_verification_default(self) -> Any:
         """GET /v1/verification — The account's default for new buys: when a buy bills"""
         return self._request("GET", "/v1/verification")  # type: ignore[attr-defined]
@@ -968,6 +973,7 @@ GENERATED_OPS = {
     "getFloor": "Railu.get_floor",
     "getFloorLog": "Railu.get_floor_log",
     "getHelloSchema": "Railu.get_hello_schema",
+    "getImpressionProof": "Railu.get_impression_proof",
     "getIncrementality": "Railu.get_incrementality",
     "getInventorySchema": "Railu.get_inventory_schema",
     "getLedgerProof": "Railu.get_ledger_proof",

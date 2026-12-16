@@ -5,6 +5,7 @@ Zero runtime dependencies. Python 3.10+.
 
 from .client import Railu
 from .errors import RailuError
+from .proof import verify_impression_proof
 from ._schema import (
     AgentView,
     Delivery,
@@ -16,6 +17,7 @@ from ._schema import (
 )
 
 __all__ = [
+    "verify_impression_proof",
     "Railu",
     "RailuError",
     "Product",

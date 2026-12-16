@@ -224,6 +224,8 @@ const OP_TO_METHOD = {
   verifyProperty: 'property.verify',
   getInventoryProduct: 'inventory.get',
   getMediaBuyImpressions: 'mediaBuys.impressions',
+  getMediaBuyImpressionsCsv: 'mediaBuys.impressionsCsv',
+  getImpressionProof: 'ledger.impressionProof',
   // Sprint 53 — webhooks
   createWebhook: 'webhooks.create',
   listWebhooks: 'webhooks.list',

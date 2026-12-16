@@ -46,3 +46,16 @@ test('client.verifyReceipt fetches the JWKS from the client baseUrl with the cli
   assert.equal(v.verified, true, JSON.stringify(v));
   assert.deepEqual(urls, ['https://staging.example.test/.well-known/jwks.json']);
 });
+
+// Epic 136 P2: an impression's proof, checked offline against the key it names (fixture made by the worker's own code)
+test('verifyImpressionProof: a real proof verifies; a changed row, path or head does not', async () => {
+  const { verifyImpressionProof } = await import('../dist/index.js');
+  const { proof, jwks } = JSON.parse(readFileSync(new URL('./fixtures/impression-proof.json', import.meta.url), 'utf8'));
+  const ok = await verifyImpressionProof(proof, { jwks });
+  assert.equal(ok.verified, true, JSON.stringify(ok)); assert.equal(ok.kid, 'fixture-kid');
+  const row = JSON.parse(proof.row); row.price_micro = 1;
+  assert.equal((await verifyImpressionProof({ ...proof, row: JSON.stringify(row) }, { jwks })).reason, 'leaf_mismatch');
+  assert.equal((await verifyImpressionProof({ ...proof, path: proof.path.slice(1) }, { jwks })).verified, false);
+  assert.equal((await verifyImpressionProof({ ...proof, segment: { ...proof.segment, head: { ...proof.segment.head, billed_micro: 0 } } }, { jwks })).reason, 'bad_signature');
+  assert.equal((await verifyImpressionProof({ ...proof, sealed: false }, { jwks })).reason, 'not_sealed');
+});

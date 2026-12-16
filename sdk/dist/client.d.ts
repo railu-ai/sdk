@@ -155,8 +155,16 @@ export declare class Railu {
         }) => Promise<MediaBuy>;
         /** GET /v1/media-buys/{id}/delivery — owner-only. */
         delivery: (mediaBuyId: string) => Promise<Delivery>;
-        /** GET /v1/media-buys/{id}/impressions — the immutable per-impression ledger (owner-only). */
-        impressions: (mediaBuyId: string) => Promise<Record<string, unknown>>;
+        /** GET /v1/media-buys/{id}/impressions — one page of the whole per-impression ledger (owner-only, no row cap). Pass `next_cursor` back as `cursor` until it is null. */
+        impressions: (mediaBuyId: string, opts?: {
+            cursor?: string;
+            limit?: number;
+            outcome?: "all" | "billed";
+        }) => Promise<Record<string, unknown>>;
+        /** GET /v1/media-buys/{id}/impressions.csv — the whole ledger as CSV text (every page). */
+        impressionsCsv: (mediaBuyId: string, opts?: {
+            outcome?: "all" | "billed";
+        }) => Promise<string>;
         /** POST /v1/media-buys/{id}/outcomes/aggregate — a model, clean-room or lift-study result for the buy, its own column. */
         uploadAggregateOutcome: (mediaBuyId: string, input: {
             report_id: string;
@@ -998,6 +1006,8 @@ export declare class Railu {
         root: (day: string) => Promise<Record<string, unknown>>;
         /** GET /v1/ledger/proof?key= — the inclusion proof for one ledger key. */
         proof: (key: string) => Promise<Record<string, unknown>>;
+        /** GET /v1/ledger/impression-proof?iid= — one impression's row, Merkle path and signed segment; check it with verifyImpressionProof(). */
+        impressionProof: (iid: string) => Promise<Record<string, unknown>>;
     };
     /** Third-party verification defaults (per account, per buy). */
     readonly verification: {

@@ -244,14 +244,18 @@ export class Railu {
       });
     },
 
-    /** GET /v1/media-buys/{id}/impressions — the immutable per-impression ledger (owner-only). */
-    impressions: async (mediaBuyId: string): Promise<Record<string, unknown>> => {
+    /** GET /v1/media-buys/{id}/impressions — one page of the whole per-impression ledger (owner-only, no row cap). Pass `next_cursor` back as `cursor` until it is null. */
+    impressions: async (mediaBuyId: string, opts: { cursor?: string; limit?: number; outcome?: 'all' | 'billed' } = {}): Promise<Record<string, unknown>> => {
       return this.request<Record<string, unknown>>({
         method: 'GET',
         path: `/v1/media-buys/${encodeURIComponent(mediaBuyId)}/impressions`,
+        query: { cursor: opts.cursor, limit: opts.limit != null ? String(opts.limit) : undefined, outcome: opts.outcome },
         validate: isRecord,
       });
     },
+    /** GET /v1/media-buys/{id}/impressions.csv — the whole ledger as CSV text (every page). */
+    impressionsCsv: async (mediaBuyId: string, opts: { outcome?: 'all' | 'billed' } = {}): Promise<string> =>
+      this.fetchRaw(`/v1/media-buys/${encodeURIComponent(mediaBuyId)}/impressions.csv` + (opts.outcome ? '?outcome=' + opts.outcome : '')),
 
     /** POST /v1/media-buys/{id}/outcomes/aggregate — a model, clean-room or lift-study result for the buy, its own column. */
     uploadAggregateOutcome: async (mediaBuyId: string, input: { report_id: string; version?: number; source: 'cleanroom' | 'model' | 'buyer' | 'mmp'; model?: 'modelled' | 'incremental'; event?: string; conversions: number; value?: number; currency?: string; period: { start: string; end: string }; seller?: string; label?: string }): Promise<Record<string, unknown>> => this.request({ method: 'POST', path: `/v1/media-buys/${encodeURIComponent(mediaBuyId)}/outcomes/aggregate`, body: input, validate: isRecord }),
@@ -1186,6 +1190,8 @@ export class Railu {
     root: async (day: string): Promise<Record<string, unknown>> => this.request({ method: 'GET', path: `/v1/ledger/roots/${this.seg(day)}`, validate: isRecord }),
     /** GET /v1/ledger/proof?key= — the inclusion proof for one ledger key. */
     proof: async (key: string): Promise<Record<string, unknown>> => this.request({ method: 'GET', path: '/v1/ledger/proof', query: this.q({ key }), validate: isRecord }),
+    /** GET /v1/ledger/impression-proof?iid= — one impression's row, Merkle path and signed segment; check it with verifyImpressionProof(). */
+    impressionProof: async (iid: string): Promise<Record<string, unknown>> => this.request({ method: 'GET', path: '/v1/ledger/impression-proof', query: this.q({ iid }), validate: isRecord }),
   };
   /** Third-party verification defaults (per account, per buy). */
   readonly verification = {

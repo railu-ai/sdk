@@ -185,11 +185,21 @@ class _MediaBuys(_Trading):
             validate=lambda b: _is_record(b) and isinstance(b.get("campaign"), str),
         )
 
-    def impressions(self, media_buy_id: str) -> dict:
-        """GET /v1/media-buys/{id}/impressions — the immutable per-impression ledger (owner-only)."""
+    def impressions(self, media_buy_id: str, *, cursor: Optional[str] = None, limit: Optional[int] = None, outcome: Optional[str] = None) -> dict:
+        """GET /v1/media-buys/{id}/impressions — one page of the whole per-impression ledger (owner-only, no row cap).
+
+        Pass ``next_cursor`` back as ``cursor`` until it is ``None``; every page carries ``ledger_totals`` and ``reconciles``.
+        """
         media_buy_id = _require_id(media_buy_id, "media_buy_id")
         path = f"/v1/media-buys/{urllib.parse.quote(media_buy_id, safe='')}/impressions"
-        return self._c._request("GET", path, validate=_is_record)
+        query = {k: v for k, v in {"cursor": cursor, "limit": None if limit is None else str(limit), "outcome": outcome}.items() if v is not None}
+        return self._c._request("GET", path, query=query or None, validate=_is_record)
+
+    def impressions_csv(self, media_buy_id: str, *, outcome: Optional[str] = None) -> str:
+        """GET /v1/media-buys/{id}/impressions.csv — the whole ledger as CSV text (every page)."""
+        media_buy_id = _require_id(media_buy_id, "media_buy_id")
+        path = f"/v1/media-buys/{urllib.parse.quote(media_buy_id, safe='')}/impressions.csv"
+        return self._c._request("GET", path, query={"outcome": outcome} if outcome else None, raw=True)
 
 
 class _Connect:
@@ -941,6 +951,7 @@ class Railu(_GeneratedOps):
         body: Optional[dict] = None,
         validate: Optional[Callable[[Any], bool]] = None,
         headers_extra: Optional[dict] = None,
+        raw: bool = False,
     ) -> Any:
         url = self._base_url + path
         if query:
@@ -973,6 +984,8 @@ class Railu(_GeneratedOps):
             if 200 <= status < 300:
                 if status == 204 and not text:
                     return None
+                if raw:
+                    return text or ""  # a text body (CSV) handed back as it came
                 if not text:
                     raise RailuError(status, "invalid_json", "Response body was empty.")
                 try:

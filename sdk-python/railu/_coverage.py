@@ -41,6 +41,7 @@ HAND_OPS = {
     "verifyProperty": "Railu.property.verify",
     "getInventoryProduct": "Railu.inventory.get",
     "getMediaBuyImpressions": "Railu.media_buys.impressions",
+    "getMediaBuyImpressionsCsv": "Railu.media_buys.impressions_csv",
     # Managed control plane (developer parity with the console)
     "getSellerMandate": "Railu.seller.mandate",
     "setSellerMandate": "Railu.seller.set_mandate",

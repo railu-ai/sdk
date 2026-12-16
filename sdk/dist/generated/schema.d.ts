@@ -460,6 +460,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/ledger/impression-proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Prove one impression is in its buy's signed ledger, offline
+         * @description For the buy's owner or the impression's principal. Returns the impression's ledger row exactly as hashed, its Merkle path, the signed head of the segment it was sealed in (Ed25519, key at /.well-known/jwks.json) and the buy's chain of segment roots. Check it without Railu: sha256(row) is the leaf; fold the path to segment.head.root; verify segment.signature over the canonical JSON of segment.head. A row not sealed yet answers `sealed: false` (rows are sealed within about a minute).
+         */
+        get: operations["getImpressionProof"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/verification": {
         parameters: {
             query?: never;
@@ -780,10 +800,30 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Export the immutable per-impression ledger for a media-buy
-         * @description Owner-only audit/dispute export: every confirmed impression (iid, ts, price, fee, net, signal) plus a `reconciles` flag (row-count and sum agree with the delivery totals).
+         * Page through the whole per-impression ledger of a media-buy
+         * @description Owner-only audit and dispute export, with no row cap. Every win ends in one outcome row (billed, not_confirmed, hold_lapsed), plus event rows, in the order they happened (`n`). Rows are sealed within about a minute into signed, chained segments; `sealed: false` marks the few still waiting. Pages of `limit` rows (default 1,000, at most 10,000): pass `next_cursor` back as `cursor` until it is null. Every page carries `ledger_totals` and `reconciles` (billed rows and their money equal the buy's impressions and spend). Only billed rows carry money, so a sum over any rows is spend. The whole ledger as CSV: `/impressions.csv`.
          */
         get: operations["getMediaBuyImpressions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/media-buys/{media_buy_id}/impressions.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The whole per-impression ledger of a media-buy as CSV
+         * @description Owner-only. Streams every row of the ledger (as `/impressions`, all pages) as CSV, one row per outcome, with a closing comment line saying whether the rows reconcile with the buy. `?outcome=billed` for billed rows only.
+         */
+        get: operations["getMediaBuyImpressionsCsv"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5853,7 +5893,7 @@ export interface components {
              * @description The machine code, as /v1 has always answered it. It never changes within /v1.
              * @enum {string}
              */
-            error: "account_key_required" | "advertiser_not_accepted" | "agent_cap_exceeded" | "agent_not_found" | "already_promoted" | "already_resolved" | "approval_not_found" | "bad_action" | "bad_bill_on" | "bad_body" | "bad_day" | "bad_endpoint" | "bad_event" | "bad_fields" | "bad_json" | "bad_key" | "bad_month" | "bad_pct" | "bad_role" | "bad_signature" | "bad_token" | "bad_url" | "bad_verify_key" | "batch_too_large" | "book_too_large" | "brief_id_taken" | "brief_limit" | "bucket_not_found" | "budget_exceeds_mandate" | "buy_not_owned_or_missing" | "buy_over_mandate_cpm" | "buyer_key_required" | "buyer_only" | "by_region_required" | "campaign_busy" | "campaign_completed" | "campaign_moved" | "campaign_not_found" | "card_required" | "claimed" | "clear_in_progress" | "close_failed" | "create_failed" | "creative_limit" | "creative_not_servable_as_house" | "creatives_required" | "credit_limit" | "currency_not_supported" | "deal_not_active" | "deal_not_found" | "deal_over_mandate_cpm" | "deal_scoped_product" | "delegation_denied" | "delegation_required" | "does_not_reconcile" | "domain" | "domain_not_found" | "empty_batch" | "empty_file" | "endpoint_required" | "events_unavailable" | "fanout_not_enabled" | "idempotency_in_progress" | "idempotency_key_required" | "insufficient_balance" | "insufficient_credits" | "insufficient_funds" | "insufficient_scope" | "invalid_bid_request" | "invalid_brief" | "invalid_budget" | "invalid_caps" | "invalid_creative" | "invalid_cursor" | "invalid_deal" | "invalid_display_name" | "invalid_domain" | "invalid_fingerprint" | "invalid_floor" | "invalid_level" | "invalid_offer" | "invalid_passport" | "invalid_product" | "invalid_property" | "invalid_property_id" | "invalid_range" | "invalid_role" | "invalid_rotation_guard" | "invalid_scopes" | "invalid_since" | "invalid_supply" | "invalid_webhook" | "invalid_webhook_url" | "inventory_limit" | "lease_unavailable" | "line_has_campaign" | "line_not_executable" | "live_agent_console_only" | "live_mandate_not_found" | "loosening_needs_owner" | "managed_requires_mandate" | "mandate_and_clears_required" | "mandate_expired" | "mandate_signature_invalid" | "mandate_write_not_granted" | "measure_quota" | "media_buy_id_required" | "media_buy_not_found" | "media_buys_unavailable" | "method_not_allowed" | "missing_bearer_token" | "missing_execution_id" | "missing_jti" | "name_required" | "no_account" | "no_active_ad_set" | "no_buy" | "no_buyer_agent" | "no_claim" | "no_deals_created" | "no_domain" | "no_holdout" | "no_key" | "no_lines" | "no_owner_account" | "no_pending_change" | "no_product_specified" | "no_property" | "no_receipt" | "no_seller" | "no_sellers_for_offers" | "no_terms" | "no_uids" | "no_update_fields" | "no_valid_feedback" | "not_a_buying_agent" | "not_a_party" | "not_a_reputation" | "not_a_seller" | "not_authorized_to_revoke" | "not_chain_holder" | "not_configured" | "not_found" | "not_in_day" | "not_requestable" | "not_signed_yet" | "not_verified" | "not_your_agent" | "not_your_inventory" | "not_your_mandate" | "nothing_to_import" | "nothing_to_settle" | "offer_not_found" | "only_the_buyer_bids" | "outside_buyer_mandate" | "outside_deal_terms" | "outside_seller_fences" | "over_buyer_max_cpm" | "partner_required" | "payment_past_due" | "payout_in_progress" | "plan_not_found" | "postback_key_required" | "product_not_in_mandate" | "products_outside_deal" | "property_limit" | "qps_exceeded" | "range_too_long" | "rate_limited" | "receipt_money_unbalanced" | "research_mandate_not_found" | "reserve_not_found" | "resource_required" | "same_agent" | "sandbox_key_after_go_live" | "scenario_required" | "scope_denied" | "seller_not_found" | "seller_only" | "signature_required" | "source_not_yours" | "statement_not_found" | "storage_unavailable" | "store_failed" | "supply_below_quality_floor" | "supply_not_attested" | "supply_not_found" | "targeting_outside_deal" | "targeting_outside_mandate" | "taxonomy_unavailable" | "tick_in_progress" | "too_large" | "too_many_scenarios" | "total_cap_micro_required" | "try_again" | "uid_not_an_advertising_id" | "unauthorized" | "unknown_buy" | "unknown_clear" | "unknown_counterparty" | "unknown_deal" | "unknown_iid" | "unknown_impression" | "unknown_integration" | "unknown_partner" | "unknown_pass" | "unknown_postback_key" | "unknown_product" | "unknown_targeting_field" | "unknown_vendor" | "unsupported_targeting" | "unverifiable_receipt" | "version_unsupported" | "webhook_limit" | "window";
+            error: "account_key_required" | "advertiser_not_accepted" | "agent_cap_exceeded" | "agent_not_found" | "already_promoted" | "already_resolved" | "approval_not_found" | "bad_action" | "bad_bill_on" | "bad_body" | "bad_day" | "bad_endpoint" | "bad_event" | "bad_fields" | "bad_json" | "bad_key" | "bad_month" | "bad_pct" | "bad_role" | "bad_signature" | "bad_token" | "bad_url" | "bad_verify_key" | "batch_too_large" | "book_too_large" | "brief_id_taken" | "brief_limit" | "bucket_not_found" | "budget_exceeds_mandate" | "buy_not_owned_or_missing" | "buy_over_mandate_cpm" | "buyer_key_required" | "buyer_only" | "by_region_required" | "campaign_busy" | "campaign_completed" | "campaign_moved" | "campaign_not_found" | "card_required" | "claimed" | "clear_in_progress" | "close_failed" | "create_failed" | "creative_limit" | "creative_not_servable_as_house" | "creatives_required" | "credit_limit" | "currency_not_supported" | "deal_not_active" | "deal_not_found" | "deal_over_mandate_cpm" | "deal_scoped_product" | "delegation_denied" | "delegation_required" | "does_not_reconcile" | "domain" | "domain_not_found" | "empty_batch" | "empty_file" | "endpoint_required" | "events_unavailable" | "fanout_not_enabled" | "idempotency_in_progress" | "idempotency_key_required" | "insufficient_balance" | "insufficient_credits" | "insufficient_funds" | "insufficient_scope" | "invalid_bid_request" | "invalid_brief" | "invalid_budget" | "invalid_caps" | "invalid_creative" | "invalid_cursor" | "invalid_deal" | "invalid_display_name" | "invalid_domain" | "invalid_fingerprint" | "invalid_floor" | "invalid_level" | "invalid_offer" | "invalid_passport" | "invalid_price" | "invalid_product" | "invalid_property" | "invalid_property_id" | "invalid_range" | "invalid_role" | "invalid_rotation_guard" | "invalid_scopes" | "invalid_since" | "invalid_supply" | "invalid_webhook" | "invalid_webhook_url" | "inventory_limit" | "lease_unavailable" | "line_has_campaign" | "line_not_executable" | "live_agent_console_only" | "live_mandate_not_found" | "loosening_needs_owner" | "managed_requires_mandate" | "mandate_and_clears_required" | "mandate_expired" | "mandate_signature_invalid" | "mandate_write_not_granted" | "measure_quota" | "media_buy_id_required" | "media_buy_not_found" | "media_buys_unavailable" | "method_not_allowed" | "missing_bearer_token" | "missing_execution_id" | "missing_jti" | "name_required" | "no_account" | "no_active_ad_set" | "no_buy" | "no_buyer_agent" | "no_claim" | "no_deals_created" | "no_domain" | "no_holdout" | "no_key" | "no_lines" | "no_owner_account" | "no_pending_change" | "no_product_specified" | "no_property" | "no_receipt" | "no_seller" | "no_sellers_for_offers" | "no_terms" | "no_uids" | "no_update_fields" | "no_valid_feedback" | "not_a_buying_agent" | "not_a_party" | "not_a_reputation" | "not_a_seller" | "not_authorized_to_revoke" | "not_chain_holder" | "not_configured" | "not_found" | "not_in_day" | "not_requestable" | "not_signed_yet" | "not_verified" | "not_your_agent" | "not_your_inventory" | "not_your_mandate" | "nothing_to_import" | "nothing_to_settle" | "offer_not_found" | "only_the_buyer_bids" | "outside_buyer_mandate" | "outside_deal_terms" | "outside_seller_fences" | "over_buyer_max_cpm" | "partner_required" | "payment_past_due" | "payout_in_progress" | "plan_not_found" | "postback_key_required" | "product_not_in_mandate" | "products_outside_deal" | "property_limit" | "qps_exceeded" | "range_too_long" | "rate_limited" | "receipt_money_unbalanced" | "research_mandate_not_found" | "reserve_not_found" | "resource_required" | "same_agent" | "sandbox_key_after_go_live" | "scenario_required" | "scope_denied" | "seller_not_found" | "seller_only" | "signature_required" | "source_not_yours" | "statement_not_found" | "storage_unavailable" | "store_failed" | "supply_below_quality_floor" | "supply_not_attested" | "supply_not_found" | "targeting_outside_deal" | "targeting_outside_mandate" | "taxonomy_unavailable" | "tick_in_progress" | "too_large" | "too_many_scenarios" | "total_cap_micro_required" | "try_again" | "uid_not_an_advertising_id" | "unauthorized" | "unknown_buy" | "unknown_clear" | "unknown_counterparty" | "unknown_deal" | "unknown_iid" | "unknown_impression" | "unknown_integration" | "unknown_partner" | "unknown_pass" | "unknown_postback_key" | "unknown_product" | "unknown_targeting_field" | "unknown_vendor" | "unsupported_targeting" | "unverifiable_receipt" | "version_unsupported" | "webhook_limit" | "window";
             /** @description The canonical code: one name per kind of answer (not found or not yours is always `<resource>_not_found`; a missing scope is always `insufficient_scope`). Match on this in new code. Often equal to `error`. */
             code?: string;
             /** @description With insufficient_scope: the scope this call needs. */
@@ -9172,6 +9212,142 @@ export interface operations {
             };
         };
     };
+    getImpressionProof: {
+        parameters: {
+            query: {
+                /** @description The impression id (from the receipt or the ledger). */
+                iid: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The proof, or `sealed: false` with the waiting row. */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /** @example {} */
+                    "application/json": {
+                        media_buy_id?: string;
+                        iid?: string;
+                        sealed?: boolean;
+                        /** @description The row as hashed (a JSON string) once sealed; the waiting row before. */
+                        row?: unknown;
+                        leaf?: string;
+                        index?: number;
+                        path?: {
+                            /** @enum {string} */
+                            side?: "left" | "right";
+                            hash?: string;
+                        }[];
+                        segment?: {
+                            file?: string;
+                            head?: Record<string, never>;
+                            signature?: Record<string, never>;
+                        };
+                        chain?: {
+                            seq?: number;
+                            root?: string;
+                            prev_root?: string | null;
+                            count?: number;
+                        }[];
+                        verify?: Record<string, never>;
+                    };
+                };
+            };
+            /** @description No iid. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "missing_bearer_token",
+                     *       "hint": "what to do next, in plain words"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"] & {
+                        /** @enum {unknown} */
+                        error?: "missing_bearer_token" | "unauthorized";
+                    };
+                };
+            };
+            /** @description Not allowed for this key (scope, role or mandate). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "insufficient_scope",
+                     *       "hint": "what to do next, in plain words"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"] & {
+                        /** @enum {unknown} */
+                        error?: "insufficient_scope";
+                    };
+                };
+            };
+            /** @description No such impression on a buy you can see, or no row for it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests. Wait for Retry-After (or RateLimit-Reset), then send again. */
+            429: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "qps_exceeded",
+                     *       "hint": "what to do next, in plain words"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"] & {
+                        /** @enum {unknown} */
+                        error?: "qps_exceeded";
+                    };
+                };
+            };
+            /** @description The ledger could not be read just now; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     getVerificationDefault: {
         parameters: {
             query?: never;
@@ -11742,7 +11918,13 @@ export interface operations {
     };
     getMediaBuyImpressions: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The `next_cursor` of the previous page. */
+                cursor?: string;
+                limit?: number;
+                /** @description `billed` leaves out not_confirmed, hold_lapsed and event rows. */
+                outcome?: "all" | "billed";
+            };
             header?: never;
             path: {
                 media_buy_id: string;
@@ -11751,7 +11933,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Delivery totals plus the impression ledger. */
+            /** @description Delivery totals, one page of the ledger, the ledger totals and whether they reconcile. */
             200: {
                 headers: {
                     "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
@@ -11766,15 +11948,49 @@ export interface operations {
                         impressions?: number;
                         spend?: number;
                         ledger?: {
+                            /** @description The row's place in the buy's ledger. */
+                            n?: number;
                             iid?: string;
-                            ts?: number;
+                            /** Format: date-time */
+                            ts?: string;
+                            /** @enum {string} */
+                            outcome?: "billed" | "not_confirmed" | "hold_lapsed" | "event";
                             price?: number;
                             fee?: number;
                             net?: number;
+                            buyer_total?: number;
+                            /** @description The price a lapsed hold waited on; never billed. */
+                            held_price?: number;
                             signal?: string;
+                            geo?: string;
+                            format?: string;
+                            seller?: string;
+                            /** Format: date-time */
+                            won_at?: string;
+                            /** Format: date-time */
+                            held_at?: string;
+                            reason?: string;
+                            waited_for?: string;
+                            /** @description Billed before 16 Dec 2026 and sealed afterwards. */
+                            legacy?: boolean;
+                            sealed?: boolean;
+                            segment?: number;
                         }[];
-                        truncated?: boolean;
+                        next_cursor?: string | null;
+                        ledger_totals?: {
+                            billed?: number;
+                            billed_spend?: number;
+                            fee?: number;
+                            not_confirmed?: number;
+                            hold_lapsed?: number;
+                            events?: number;
+                            segments?: number;
+                            unsealed?: number;
+                            /** @description The root of the latest sealed segment (each segment chains to the one before). */
+                            root?: string | null;
+                        };
                         reconciles?: boolean;
+                        truncated?: boolean;
                         status?: string;
                         fee?: number;
                         net?: number;
@@ -11805,6 +12021,115 @@ export interface operations {
                 };
             };
             /** @description Token does not own this media-buy. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "insufficient_scope",
+                     *       "hint": "what to do next, in plain words"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"] & {
+                        /** @enum {unknown} */
+                        error?: "insufficient_scope";
+                    };
+                };
+            };
+            /** @description Unknown media_buy_id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description QPS ceiling exceeded. */
+            429: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "qps_exceeded",
+                     *       "hint": "what to do next, in plain words"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"] & {
+                        /** @enum {unknown} */
+                        error?: "qps_exceeded";
+                    };
+                };
+            };
+            /** @description The ledger could not be read just now; try again. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getMediaBuyImpressionsCsv: {
+        parameters: {
+            query?: {
+                outcome?: "all" | "billed";
+            };
+            header?: never;
+            path: {
+                media_buy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV, header row first. */
+            200: {
+                headers: {
+                    "RateLimit-Limit": components["headers"]["RateLimit-Limit"];
+                    "RateLimit-Remaining": components["headers"]["RateLimit-Remaining"];
+                    "RateLimit-Reset": components["headers"]["RateLimit-Reset"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "ok": true
+                     *     }
+                     */
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Missing or invalid bearer token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "missing_bearer_token",
+                     *       "hint": "what to do next, in plain words"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"] & {
+                        /** @enum {unknown} */
+                        error?: "missing_bearer_token" | "unauthorized";
+                    };
+                };
+            };
+            /** @description Not allowed for this key (scope, role or mandate). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -29932,6 +30257,24 @@ export interface operations {
                         tracking?: {
                             [key: string]: string;
                         };
+                    };
+                };
+            };
+            /** @description invalid_price: deal.price_cpm must be a number above 0 and at most 1000 (USD per thousand impressions); send micro-dollars as deal.price_micro. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": "invalid_price",
+                     *       "hint": "what to do next, in plain words"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"] & {
+                        /** @enum {unknown} */
+                        error?: "invalid_price";
                     };
                 };
             };

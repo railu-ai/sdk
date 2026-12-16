@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "railu"
-version = "0.2.0"
+version = "0.3.0"
 description = "Railu: the Python client for the Railu /v1 API (sandbox first, signed receipts you verify yourself). Stdlib only."
 readme = "README.md"
 requires-python = ">=3.10"

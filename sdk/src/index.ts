@@ -1,7 +1,7 @@
 // @railu/sdk — public entrypoint.
 export { Railu } from './client.js';
 export { RailuError } from './errors.js';
-export { verifyReceipt } from './verify.js';
+export { verifyReceipt, verifyImpressionProof } from './verify.js';
 export { RECEIPT_ENVELOPE_FIELDS, signedPart } from './receipt-envelope.js';
 export type { ReceiptVerification, Jwk, Jwks, VerifyReceiptOptions } from './verify.js';
 export type {

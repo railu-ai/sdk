@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Railu API",
-    "version": "1.10.0",
+    "version": "1.11.0",
     "description": "Stable, versioned REST surface over the Railu trading loop (products, media-buys, delivery, deals, webhooks, radar, and the self-serve Connect flow). The trading tasks implement AdCP 3.3 (get_products, create_media_buy, get_media_buy_delivery and the rest); AdCP 3.1 is served on request (pin adcp_version, every answer echoes the release served; GET /v1/adcp/capabilities says what is served). The same engine is also reachable over MCP (JSON-RPC) at https://api.railu.ai/mcp, over A2A at https://api.railu.ai/a2a, and, for IAB Tech Lab AAMP 2.0 buyer agents, over the AAMP seller REST contract (POST https://api.railu.ai/proposals, https://api.railu.ai/api/v1/negotiations/*, https://api.railu.ai/api/v1/quotes, https://api.railu.ai/api/v1/deals; auth X-API-Key), which this document does not cover. Machine discovery docs are published at https://api.railu.ai/.well-known/agent.json and https://api.railu.ai/llms.txt. NOTE: the serve-time surfaces are intentionally OUTSIDE this /v1 contract — the auction serve tag (GET https://api.railu.ai/serve), the tracking pixels (https://api.railu.ai/track/*), and Courier creative upload (Courier, S3-compatible at c.railu.ai) are documented at docs.railu.dev (Blocks + Recipes), not here. Versioning: /v1 changes are additive only. A field, route, status or code a client can depend on is never renamed or removed within /v1; new names are added beside the old ones and the old ones are marked deprecated. Anything breaking waits for /v2, which will run beside /v1 with a dated sunset. Every change is listed at https://docs.railu.dev/reference/changelog/ (policy: https://docs.railu.dev/reference/versioning/). Every call with a key counts against that agent's per-second limit and answers RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset."
   },
   "servers": [
@@ -5882,6 +5882,268 @@
         }
       }
     },
+    "/v1/ledger/impression-proof": {
+      "get": {
+        "operationId": "getImpressionProof",
+        "summary": "Prove one impression is in its buy's signed ledger, offline",
+        "description": "For the buy's owner or the impression's principal. Returns the impression's ledger row exactly as hashed, its Merkle path, the signed head of the segment it was sealed in (Ed25519, key at /.well-known/jwks.json) and the buy's chain of segment roots. Check it without Railu: sha256(row) is the leaf; fold the path to segment.head.root; verify segment.signature over the canonical JSON of segment.head. A row not sealed yet answers `sealed: false` (rows are sealed within about a minute).",
+        "tags": [
+          "Trading"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "iid",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The impression id (from the receipt or the ledger)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The proof, or `sealed: false` with the waiting row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "media_buy_id": {
+                      "type": "string"
+                    },
+                    "iid": {
+                      "type": "string"
+                    },
+                    "sealed": {
+                      "type": "boolean"
+                    },
+                    "row": {
+                      "description": "The row as hashed (a JSON string) once sealed; the waiting row before."
+                    },
+                    "leaf": {
+                      "type": "string"
+                    },
+                    "index": {
+                      "type": "integer"
+                    },
+                    "path": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "side": {
+                            "type": "string",
+                            "enum": [
+                              "left",
+                              "right"
+                            ]
+                          },
+                          "hash": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "segment": {
+                      "type": "object",
+                      "properties": {
+                        "file": {
+                          "type": "string"
+                        },
+                        "head": {
+                          "type": "object"
+                        },
+                        "signature": {
+                          "type": "object"
+                        }
+                      }
+                    },
+                    "chain": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "seq": {
+                            "type": "integer"
+                          },
+                          "root": {
+                            "type": "string"
+                          },
+                          "prev_root": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "count": {
+                            "type": "integer"
+                          }
+                        }
+                      }
+                    },
+                    "verify": {
+                      "type": "object"
+                    }
+                  }
+                },
+                "example": {}
+              }
+            },
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
+          "400": {
+            "description": "No iid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "missing_bearer_token",
+                            "unauthorized"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "error": "missing_bearer_token",
+                  "hint": "what to do next, in plain words"
+                }
+              }
+            },
+            "x-error-codes": [
+              "missing_bearer_token",
+              "unauthorized"
+            ]
+          },
+          "403": {
+            "description": "Not allowed for this key (scope, role or mandate).",
+            "x-error-codes": [
+              "insufficient_scope"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "insufficient_scope"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "error": "insufficient_scope",
+                  "hint": "what to do next, in plain words"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such impression on a buy you can see, or no row for it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Wait for Retry-After (or RateLimit-Reset), then send again.",
+            "x-error-codes": [
+              "qps_exceeded"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "qps_exceeded"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "error": "qps_exceeded",
+                  "hint": "what to do next, in plain words"
+                }
+              }
+            },
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
+          "503": {
+            "description": "The ledger could not be read just now; try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-required-scope": "get_media_buy_delivery"
+      }
+    },
     "/v1/verification": {
       "get": {
         "operationId": "getVerificationDefault",
@@ -10467,8 +10729,8 @@
     "/v1/media-buys/{media_buy_id}/impressions": {
       "get": {
         "operationId": "getMediaBuyImpressions",
-        "summary": "Export the immutable per-impression ledger for a media-buy",
-        "description": "Owner-only audit/dispute export: every confirmed impression (iid, ts, price, fee, net, signal) plus a `reconciles` flag (row-count and sum agree with the delivery totals).",
+        "summary": "Page through the whole per-impression ledger of a media-buy",
+        "description": "Owner-only audit and dispute export, with no row cap. Every win ends in one outcome row (billed, not_confirmed, hold_lapsed), plus event rows, in the order they happened (`n`). Rows are sealed within about a minute into signed, chained segments; `sealed: false` marks the few still waiting. Pages of `limit` rows (default 1,000, at most 10,000): pass `next_cursor` back as `cursor` until it is null. Every page carries `ledger_totals` and `reconciles` (billed rows and their money equal the buy's impressions and spend). Only billed rows carry money, so a sum over any rows is spend. The whole ledger as CSV: `/impressions.csv`.",
         "tags": [
           "Trading"
         ],
@@ -10485,11 +10747,45 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The `next_cursor` of the previous page."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10000,
+              "default": 1000
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "billed"
+              ],
+              "default": "all"
+            },
+            "description": "`billed` leaves out not_confirmed, hold_lapsed and event rows."
           }
         ],
         "responses": {
           "200": {
-            "description": "Delivery totals plus the impression ledger.",
+            "description": "Delivery totals, one page of the ledger, the ledger totals and whether they reconcile.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10509,11 +10805,25 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "n": {
+                            "type": "integer",
+                            "description": "The row's place in the buy's ledger."
+                          },
                           "iid": {
                             "type": "string"
                           },
                           "ts": {
-                            "type": "integer"
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "outcome": {
+                            "type": "string",
+                            "enum": [
+                              "billed",
+                              "not_confirmed",
+                              "hold_lapsed",
+                              "event"
+                            ]
                           },
                           "price": {
                             "type": "number"
@@ -10524,16 +10834,98 @@
                           "net": {
                             "type": "number"
                           },
+                          "buyer_total": {
+                            "type": "number"
+                          },
+                          "held_price": {
+                            "type": "number",
+                            "description": "The price a lapsed hold waited on; never billed."
+                          },
                           "signal": {
                             "type": "string"
+                          },
+                          "geo": {
+                            "type": "string"
+                          },
+                          "format": {
+                            "type": "string"
+                          },
+                          "seller": {
+                            "type": "string"
+                          },
+                          "won_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "held_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "waited_for": {
+                            "type": "string"
+                          },
+                          "legacy": {
+                            "type": "boolean",
+                            "description": "Billed before 16 Dec 2026 and sealed afterwards."
+                          },
+                          "sealed": {
+                            "type": "boolean"
+                          },
+                          "segment": {
+                            "type": "integer"
                           }
                         }
                       }
                     },
-                    "truncated": {
-                      "type": "boolean"
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ledger_totals": {
+                      "type": "object",
+                      "properties": {
+                        "billed": {
+                          "type": "integer"
+                        },
+                        "billed_spend": {
+                          "type": "number"
+                        },
+                        "fee": {
+                          "type": "number"
+                        },
+                        "not_confirmed": {
+                          "type": "integer"
+                        },
+                        "hold_lapsed": {
+                          "type": "integer"
+                        },
+                        "events": {
+                          "type": "integer"
+                        },
+                        "segments": {
+                          "type": "integer"
+                        },
+                        "unsealed": {
+                          "type": "integer"
+                        },
+                        "root": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "The root of the latest sealed segment (each segment chains to the one before)."
+                        }
+                      }
                     },
                     "reconciles": {
+                      "type": "boolean"
+                    },
+                    "truncated": {
                       "type": "boolean"
                     },
                     "status": {
@@ -10638,6 +11030,195 @@
             "x-error-codes": [
               "insufficient_scope"
             ]
+          },
+          "404": {
+            "description": "Unknown media_buy_id.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "QPS ceiling exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "qps_exceeded"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "error": "qps_exceeded",
+                  "hint": "what to do next, in plain words"
+                }
+              }
+            },
+            "x-error-codes": [
+              "qps_exceeded"
+            ],
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
+          "503": {
+            "description": "The ledger could not be read just now; try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-required-scope": "get_media_buy_delivery"
+      }
+    },
+    "/v1/media-buys/{media_buy_id}/impressions.csv": {
+      "get": {
+        "operationId": "getMediaBuyImpressionsCsv",
+        "summary": "The whole per-impression ledger of a media-buy as CSV",
+        "description": "Owner-only. Streams every row of the ledger (as `/impressions`, all pages) as CSV, one row per outcome, with a closing comment line saying whether the rows reconcile with the buy. `?outcome=billed` for billed rows only.",
+        "tags": [
+          "Trading"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "media_buy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "billed"
+              ],
+              "default": "all"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV, header row first.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                },
+                "example": {
+                  "ok": true
+                }
+              }
+            },
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimit-Limit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimit-Remaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimit-Reset"
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bearer token.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "missing_bearer_token",
+                            "unauthorized"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "error": "missing_bearer_token",
+                  "hint": "what to do next, in plain words"
+                }
+              }
+            },
+            "x-error-codes": [
+              "missing_bearer_token",
+              "unauthorized"
+            ]
+          },
+          "403": {
+            "description": "Not allowed for this key (scope, role or mandate).",
+            "x-error-codes": [
+              "insufficient_scope"
+            ],
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "insufficient_scope"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "error": "insufficient_scope",
+                  "hint": "what to do next, in plain words"
+                }
+              }
+            }
           },
           "404": {
             "description": "Unknown media_buy_id.",
@@ -43048,6 +43629,36 @@
               }
             }
           },
+          "400": {
+            "description": "invalid_price: deal.price_cpm must be a number above 0 and at most 1000 (USD per thousand impressions); send micro-dollars as deal.price_micro.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    },
+                    {
+                      "properties": {
+                        "error": {
+                          "enum": [
+                            "invalid_price"
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "error": "invalid_price",
+                  "hint": "what to do next, in plain words"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_price"
+            ]
+          },
           "401": {
             "description": "Missing or invalid bearer token.",
             "content": {
@@ -66375,6 +66986,7 @@
               "invalid_level",
               "invalid_offer",
               "invalid_passport",
+              "invalid_price",
               "invalid_product",
               "invalid_property",
               "invalid_property_id",
