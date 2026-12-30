@@ -11,6 +11,8 @@ export const RECEIPT_ENVELOPE_FIELDS = Object.freeze([
     'trace',
     'declared_winner_seat',
     'declared_winner_seat_note',
+    'data_reveal', // Epic 162: the provider amounts, to the paying party only, checked against data[].fee.sealed
+    'data_reveal_note',
 ]);
 /** A copy of the receipt without its envelope fields: the exact object the signature covers. */
 export function signedPart(receipt) {

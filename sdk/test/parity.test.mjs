@@ -20,6 +20,24 @@ const doc = JSON.parse(readFileSync(fileURLToPath(new URL('../openapi.json', imp
 const OP_TO_METHOD = {
   // Epic 128 P3: the account key
   getAccount: 'account.get',
+  screenMatches: 'screenRules.matches', disputeImpression: 'screenRules.dispute', // Epic 161
+  listDirectCampaigns: 'directCampaigns.list', createDirectCampaign: 'directCampaigns.create', getDirectCampaign: 'directCampaigns.get', updateDirectCampaign: 'directCampaigns.update', endDirectCampaign: 'directCampaigns.end', getStitcher: 'stitcher.get', updateStitcher: 'stitcher.update', getAgentSettingsSchema: 'agents.settingsSchema', // Epic 159, Epic 141
+  getApp: 'app.get', listAccountEvents: 'app.events', redeliverWebhook: 'webhooks.redeliver', // Epic 143
+  webhookSecret: 'webhooks.secret', rotateWebhookSecret: 'webhooks.rotateSecret', testWebhook: 'webhooks.test', accountWebhookSecret: 'app.webhooks.secret', rotateAccountWebhookSecret: 'app.webhooks.rotateSecret', testAccountWebhook: 'app.webhooks.test', // 23 Dec 2026
+  // Epic 166: Discover and the deal insight
+  listCounterparties: 'discover.counterparties', // contract 1.35.0
+  listRecentTrades: 'discover.recentTrades', // 23 Dec 2026 (the contract bump at merge)
+  discoverAgents: 'discover.list', discoverTotals: 'discover.totals', getDiscoverAgent: 'discover.get', getDiscoverSettings: 'discover.settings', setDiscoverSettings: 'discover.setSettings', listDiscoverInvitations: 'discover.invitations', inviteAgent: 'discover.invite', acceptDiscoverInvitation: 'discover.accept', declineDiscoverInvitation: 'discover.decline', getDealInsight: 'deals.insight',
+  // Epic 111 P1: payment terms
+  getPaymentTerms: 'paymentTerms.get', setPaymentTerms: 'paymentTerms.set', setBuyerPaymentTerms: 'paymentTerms.setBuyer', getPaymentTermsExposure: 'paymentTerms.exposure',
+  listPaymentTermsInvoices: 'paymentTerms.invoices', cutPaymentTermsInvoice: 'paymentTerms.cutInvoice', getPaymentTermsInvoice: 'paymentTerms.invoice', objectToPaymentTermsInvoice: 'paymentTerms.object',
+  listPaymentTermsPayments: 'paymentTerms.payments', recordPaymentTermsPayment: 'paymentTerms.pay', confirmPaymentTermsPayment: 'paymentTerms.confirmPayment', rejectPaymentTermsPayment: 'paymentTerms.rejectPayment',
+  issuePaymentTermsCreditNote: 'paymentTerms.creditNote', listPaymentTermsEvents: 'paymentTerms.events', getPaymentTermsDue: 'paymentTerms.due', simulatePaymentTerms: 'paymentTerms.simulate',
+  listMyApps: 'apps.list', createAppListing: 'apps.create', getAppListing: 'apps.get', updateAppListing: 'apps.update', unlistApp: 'apps.unlist', verifyAppListing: 'apps.verify', // Epic 162
+getAppSandbox: 'apps.sandbox', triggerSandboxEvent: 'apps.trigger', listSandboxWorlds: 'apps.worlds', createSandboxWorld: 'apps.createWorld', getSandboxWorld: 'apps.world', advanceSandboxWorld: 'apps.advanceWorld', deleteSandboxWorld: 'apps.deleteWorld', getAppPrereview: 'apps.prereview', runAppPrereview: 'apps.runPrereview', readSandboxStream: 'apps.stream', replaySandboxStream: 'apps.replay', testAppWebhook: 'apps.webhookTest', getAppDomainProof: 'apps.domainProof', verifyWebhookSignature: 'webhooks.verifySignature', searchDocs: 'docs.search', startDeviceLogin: 'auth.startDevice', pollDeviceLogin: 'auth.pollDevice', // Epic 170
+  listAppRequests: 'apps.requests', listAppDeliveries: 'apps.deliveries', resendAppDelivery: 'apps.resendDelivery', getAppVersions: 'apps.versions', getAppInstallLink: 'apps.installLink', readSandboxDemoEvents: 'apps.demoEvents', // Epic 170 P5, P6
+    listAppDirectory: 'apps.directory', createSandboxGrant: 'apps.sandboxGrant', getSandboxGrant: 'apps.getSandboxGrant', deleteSandboxGrant: 'apps.dropSandboxGrant', createAccessRequest: 'apps.requestAccess', listAccessRequests: 'apps.accessRequests', claimAccessRequest: 'apps.claim', listAppGrants: 'apps.grants', getAppUsage: 'apps.usage', submitAppReview: 'apps.submitReview', rotateAppClientSecret: 'apps.rotateClientSecret', resumeWebhook: 'webhooks.resume', resumeAccountWebhook: 'app.webhooks.resume', // Epic 143
+  listAccountWebhooks: 'app.webhooks.list', createAccountWebhook: 'app.webhooks.create', deleteAccountWebhook: 'app.webhooks.remove', accountWebhookDeliveries: 'app.webhooks.deliveries', redeliverAccountWebhook: 'app.webhooks.redeliver',
   listAgents: 'agents.list',
   createAgent: 'agents.create',
   getAgent: 'agents.get',
@@ -27,6 +45,7 @@ const OP_TO_METHOD = {
   revokeAgent: 'agents.revoke',
   rotateAgentKey: 'agents.rotate',
   setAgentLevel: 'agents.setLevel',
+  getAgentDraft: 'agents.draft', saveAgentDraft: 'agents.saveDraft', discardAgentDraft: 'agents.discardDraft', publishAgentDraft: 'agents.publishDraft', listAgentVersions: 'agents.versions', restoreAgentVersion: 'agents.restoreVersion', getAgentCheckups: 'agents.checkups', setAgentCheckups: 'agents.setCheckups', runAgentCheckup: 'agents.runCheckup', draftAgentCheckup: 'agents.draftCheckup', dismissAgentCheckup: 'agents.dismissCheckup', getCampaignDraft: 'agents.campaignDraft', saveCampaignDraft: 'agents.saveCampaignDraft', discardCampaignDraft: 'agents.discardCampaignDraft', publishCampaignDraft: 'agents.publishCampaignDraft', getDraftsPolicy: 'agents.draftsPolicy', requireDrafts: 'agents.requireDrafts', dryRunAgentDraft: 'agents.dryRunDraft', getAgentDraftDryRun: 'agents.draftDryRun', // Epic 129 P6
   setAgentScopes: 'agents.setScopes',
   setAgentCaps: 'agents.setCaps',
   pauseAgent: 'agents.pause',
@@ -132,6 +151,7 @@ const OP_TO_METHOD = {
   viewSharedPlanCoverage: 'plans.viewShared',
   listOpenProposals: 'openProposals.list',
   getOpenProposalForSeller: 'openProposals.forSeller',
+  requestOpenProposal: 'openProposals.request', // Epic 150 P4
   getReputation: 'reputation.get',
   verifyReputation: 'reputation.verify',
   ortbBid: 'ortb.bid',
@@ -179,6 +199,29 @@ const OP_TO_METHOD = {
   getCampaignDelivery: 'campaign.delivery',
   getCampaignPace: 'campaign.pace',
   getDealPace: 'deals.pace',
+  getDealRecord: 'deals.record', // Epic 148 P1
+  getDealOpenProposal: 'deals.openProposal', // Epic 150 P2
+  getDealHistory: 'deals.history', // Epic 150 P3
+  getSellerCommitments: 'commitments.get', // Epic 148 P3
+  setDealExecutors: 'deals.setExecutors', // Epic 148 P4
+  getAgentReport: 'report.get', // Epic 129 P2
+  startDryRun: 'dryRuns.start', listDryRuns: 'dryRuns.list', getDryRun: 'dryRuns.get', // Epic 129 P5
+  getShadowReport: 'shadow.report', // Epic 131 P1
+  getOpenTo: 'openTo.list', setOpenTo: 'openTo.set', openToWaiting: 'openTo.toWaiting', // Epic 131 P2/P3
+  listSlices: 'slices.list', planSlice: 'slices.plan', listSliceInterest: 'slices.interest', putSliceInterest: 'slices.ask', deleteSliceInterest: 'slices.withdraw', // Epic 131 P2/P3
+  getOnRamp: 'onRamp.get', // Epic 131 P4
+  getBrandRules: 'brandRules.get', setBrandRules: 'brandRules.set', // Epic 147 P6
+  getAgentListing: 'listing.get', setAgentListing: 'listing.set', listListedAgents: 'listing.listed', // Epic 137
+  getDealMakeGood: 'guaranteed.makeGood', // Epic 176
+  getSupplyForecast: 'forecast.get', setSupplyForecastShare: 'forecast.share', getSharedForecast: 'forecast.shared', // Epic 174
+  getCreativeVerdicts: 'creativeChecks.verdicts', getCreativeRules: 'creativeChecks.rules', setCreativeRules: 'creativeChecks.setRules', // Epic 173
+  getReleases: 'releases', // one source of truth for releases
+  getCompatMatrix: 'compat.matrix', getAgentProtocols: 'compat.card', setAgentProtocols: 'compat.setCard', checkCompat: 'compat.check', // Epic 172
+  getAgentMcpRegistry: 'listing.mcpRegistry', setAgentMcpRegistryProof: 'listing.setMcpRegistryProof', // Epic 137 P4
+  amendDeal: 'deals.amend', acceptDealAmendment: 'deals.acceptAmendment', declineDealAmendment: 'deals.declineAmendment', renewDeal: 'deals.renew', // Epic 148 P2
+  verifyDealRecord: 'deals.verifyRecord', // Epic 148 P1: checked offline against the JWKS (the route does the same check)
+  listSandboxCounterparties: 'sandbox.counterparties', // Epic 140
+  listPracticeSessions: 'practice.list', startPracticeSession: 'practice.start', getPracticeSession: 'practice.get', practiceTurn: 'practice.turn', endPracticeSession: 'practice.end', // Epic 166
   getSupplyFill: 'supply.fill',
   getActivity: 'activity',
   getMonitoring: 'monitoring',
@@ -197,6 +240,8 @@ const OP_TO_METHOD = {
   createCampaignFromPlanLine: 'campaign.fromPlanLine',
   listSupply: 'supply.list',
   createSupply: 'supply.create',
+  verifySupply: 'supply.verify', getSupplyAttestation: 'supply.attestation', checkSupplyAttestation: 'supply.checkAttestation', // Epic 168, contract 1.37.0
+  lookupSite: 'supply.lookupSite', // contract 1.39.0
   updateSupply: 'supply.update',
   deleteSupply: 'supply.remove',
   listOffers: 'offers.list',
@@ -290,6 +335,7 @@ const OP_TO_METHOD = {
   getAdcpCapabilities: 'adcpCapabilities',
   listProposals: 'deals.proposals',
   getClear: 'clears.get',
+  getClearProof: 'clears.proof', // Epic 155 P3
   verifyReceipt: 'clears.verify',
   // Measurement & verification integrations
   listIntegrations: 'integrations.list',

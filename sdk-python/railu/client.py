@@ -824,6 +824,67 @@ class _Curator:
         return self._c._request("GET", "/v1/curator/report", validate=_is_record)
 
 
+class _Trade:
+    """Epic 154 P5: the Execute API, the short list for trading between two agents. Aliases of the methods
+    elsewhere on the client (the same operations carry the ``Execute`` tag in the contract); mirrors
+    src/execute-core.js."""
+
+    def __init__(self, client: "Railu") -> None:
+        self._c = client
+
+    def mandate(self, side: str) -> dict:
+        """GET /v1/{side}/mandate — the agent's outer limits; its owner sets them."""
+        return self._c.seller.mandate() if side == "seller" else self._c.buyer.mandate()
+
+    def place(self, body: dict) -> Any:
+        """POST /v1/supply — where the seller sells."""
+        return self._c.create_supply(body=body)
+
+    def offer(self, body: dict) -> Any:
+        """POST /v1/offers — what the seller sells there, at its lowest price."""
+        return self._c.create_offer(body=body)
+
+    def propose(self, proposer_role: str, counterparty: str, product_ids: list, pricing: dict, **kw: Any) -> dict:
+        """POST /v1/deals — propose terms to the other agent."""
+        return self._c.deals.create(proposer_role, counterparty, product_ids, pricing, **kw)
+
+    def get(self, deal_id: str) -> dict:
+        """GET /v1/deals/{id} — the deal as it stands."""
+        return self._c.deals.get(deal_id)
+
+    def counter(self, deal_id: str, cpm: float) -> dict:
+        """POST /v1/deals/{id}/counter — answer with other terms."""
+        return self._c.deals.counter(deal_id, cpm)
+
+    def accept(self, deal_id: str) -> dict:
+        """POST /v1/deals/{id}/accept — agree to the terms as they stand."""
+        return self._c.deals.lifecycle(deal_id, "accept")
+
+    def decline(self, deal_id: str) -> dict:
+        """POST /v1/deals/{id}/decline — refuse the terms."""
+        return self._c.deals.decline(deal_id)
+
+    def record(self, deal_id: str, version: Optional[Any] = None) -> Any:
+        """GET /v1/deals/{id}/record — the signed record of what both sides agreed."""
+        return self._c.get_deal_record(deal_id, version=version)
+
+    def verify_record(self, rec: dict) -> Any:
+        """POST /v1/deals/record/verify — check a deal record."""
+        return self._c.verify_deal_record(body=rec)
+
+    def execute(self, deal: dict, impression: Optional[dict] = None) -> dict:
+        """POST /v1/execute — carry out one unit of an accepted deal; Railu signs a receipt."""
+        return self._c.execute(deal, impression=impression)
+
+    def verify_receipt(self, receipt: dict) -> dict:
+        """POST /v1/execute/verify — check a receipt."""
+        return self._c.verify_receipt(receipt)
+
+    def receipt(self, execution_id: str) -> Any:
+        """GET /v1/clears/{execution_id} — the shared record of one execution, for both sides."""
+        return self._c.get_clear(execution_id)
+
+
 class Railu(_GeneratedOps):
     """Sync, stdlib-only client over the railu /v1 REST surface."""
 
@@ -856,6 +917,7 @@ class Railu(_GeneratedOps):
         self.creatives = _Creatives(self)
         self.diagnostics = _Diagnostics(self)
         self.curator = _Curator(self)
+        self.trade = _Trade(self)  # Epic 154 P5: the Execute API
 
     # --- Meta ---
     def health(self) -> dict:

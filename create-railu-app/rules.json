@@ -1,0 +1,37 @@
+[
+ {
+  "id": "verify",
+  "rule": "Verify every delivery’s signature before you trust it.",
+  "how": "verifyWebhook(rawBody, req.headers['railu-signature'], secret) from @railu/sdk (Python: railu.verify_webhook), over the raw body exactly as received. Accept two v1 values for 24 hours after a secret rotation. Refuse anything that does not verify."
+ },
+ {
+  "id": "cursors",
+  "rule": "Read from cursors, never from timestamps.",
+  "how": "Keep the next_cursor of every read (ec1_... for the account event log, sbx_... for the sandbox stream) and read on from it. Clocks drift and events can be logged late; a cursor never skips one."
+ },
+ {
+  "id": "ordering",
+  "rule": "Never assume ordering.",
+  "how": "Deliveries arrive in any order and some arrive twice (redelivered: true). Dedupe on the event id; order by seq per agent_id when order matters."
+ },
+ {
+  "id": "side",
+  "rule": "A grant sees only its own side.",
+  "how": "An app reads what the agent it was granted can see, nothing more: a seller’s grant never sees a buyer’s reasons, and every row names its agent_id. Never join across grants to see a counterparty."
+ },
+ {
+  "id": "sandbox",
+  "rule": "Sandbox first.",
+  "how": "Build and test against the app’s own sandbox: railu listen --forward and railu trigger <event>, or the builder MCP’s trigger_event. A triggered event reaches only your app, never a customer’s agents."
+ },
+ {
+  "id": "readonly",
+  "rule": "Read-only scopes.",
+  "how": "Ask only for the read scopes the app uses (events:read, log:read, deals:read, monitoring:read, webhooks:manage). An app never trades, changes a setting or moves money, and an owner can approve fewer scopes than you ask for."
+ },
+ {
+  "id": "secrets",
+  "rule": "Keep secrets out of code.",
+  "how": "The client secret (rl_appsec_...), app tokens (rl_app_...) and signing secrets (whsec_...) come from the environment. Never in a URL, a log or the repository."
+ }
+]

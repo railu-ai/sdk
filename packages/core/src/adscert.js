@@ -75,6 +75,11 @@ export function buildSignatureBase({ method, url, hasBody, contentType, digest, 
 // stripping alg/kid/use/key_ops lets the curve stand on its own. (Fixes silently-failing request-signing.)
 async function importPrivate(jwk) { return crypto.subtle.importKey('jwk', { kty: jwk.kty, crv: jwk.crv, x: jwk.x, d: jwk.d }, { name: 'Ed25519' }, false, ['sign']); }
 async function importPublic(jwk) { return crypto.subtle.importKey('jwk', { kty: jwk.kty, crv: jwk.crv, x: jwk.x }, { name: 'Ed25519' }, false, ['verify']); }
+// Epic 155 P5: an agent may sign with ML-DSA-65 (FIPS 204) instead of Ed25519. Its key is a JOSE AKP JWK ({ kty: 'AKP',
+// alg: 'ML-DSA-65', pub } public; `priv` is the 32-byte seed) and its requests say alg="ml-dsa-65". Needs a WebCrypto
+// with ML-DSA (Cloudflare Workers with webcrypto_modern_algorithms; Node and browsers as they ship it).
+export const ML_DSA_65 = 'ML-DSA-65';
+export const isMlDsaJwk = (k) => !!(k && k.kty === 'AKP' && k.alg === ML_DSA_65 && typeof (k.pub || k.priv) === 'string');
 
 /**
  * Sign an outbound HTTP message. Returns the headers to attach: { 'signature-input', 'signature', ['content-digest'] }.
@@ -83,12 +88,14 @@ async function importPublic(jwk) { return crypto.subtle.importKey('jwk', { kty: 
 export async function signMessage({ privateJwk, keyid, method, url, body, contentType = 'application/json', created, label = 'sig1' }) {
   const now = created != null ? created : Math.floor(Date.now() / 1000);
   const nonceBytes = crypto.getRandomValues(new Uint8Array(16));
-  const params = { created: now, expires: now + MAX_WINDOW_S, nonce: b64url(nonceBytes), keyid, alg: 'ed25519', tag: ADCP_SIGNING_TAG };
+  const params = { created: now, expires: now + MAX_WINDOW_S, nonce: b64url(nonceBytes), keyid, alg: isMlDsaJwk(privateJwk) ? 'ml-dsa-65' : 'ed25519', tag: ADCP_SIGNING_TAG };
   const hasBody = body != null && body !== '';
   const digest = hasBody ? await contentDigest(body) : null;
   const { base, signatureInput } = buildSignatureBase({ method, url, hasBody, contentType, digest, params });
-  const key = await importPrivate(privateJwk);
-  const sig = new Uint8Array(await crypto.subtle.sign({ name: 'Ed25519' }, key, enc.encode(base)));
+  const pq = isMlDsaJwk(privateJwk);
+  const sig = pq
+    ? new Uint8Array(await crypto.subtle.sign(ML_DSA_65, await crypto.subtle.importKey('raw-seed', fromB64url(privateJwk.priv), ML_DSA_65, false, ['sign']), enc.encode(base)))
+    : new Uint8Array(await crypto.subtle.sign({ name: 'Ed25519' }, await importPrivate(privateJwk), enc.encode(base)));
   const headers = {
     'signature-input': `${label}=${signatureInput}`,
     'signature': `${label}=:${b64(sig)}:`,
@@ -130,6 +137,8 @@ export async function verifyMessage({ method, url, body, contentType = 'applicat
   if (!p.keyid) return { ok: false, reason: 'no_keyid' };
   const jwk = (pinnedKeys || []).find((k) => k.kid === p.keyid);
   if (!jwk) return { ok: false, reason: 'keyid_not_pinned' }; // verifier MUST reject unknown keyid
+  const pqKey = isMlDsaJwk(jwk);
+  if (pqKey && String(p.alg || '').toLowerCase() !== 'ml-dsa-65') return { ok: false, reason: 'alg_key_mismatch' }; // Epic 155 P5: an ML-DSA key verifies only a request that says so
   const t = now != null ? now : Math.floor(Date.now() / 1000);
   if (typeof p.created !== 'number' || p.created > t + MAX_SKEW_S) return { ok: false, reason: 'created_in_future' };
   if (typeof p.expires !== 'number' || p.expires < t - MAX_SKEW_S) return { ok: false, reason: 'expired' };
@@ -143,9 +152,12 @@ export async function verifyMessage({ method, url, body, contentType = 'applicat
   const mm = /:(.+):/.exec(sigHeader.slice(sigHeader.indexOf('=') + 1));
   if (!mm) return { ok: false, reason: 'malformed_signature' };
   let sigBytes; try { sigBytes = fromB64(mm[1]); } catch { return { ok: false, reason: 'bad_signature_encoding' }; }
-  const key = await importPublic(jwk);
-  const ok = await crypto.subtle.verify({ name: 'Ed25519' }, key, sigBytes, enc.encode(base));
-  return ok ? { ok: true, keyid: p.keyid } : { ok: false, reason: 'signature_invalid' };
+  let ok;
+  if (pqKey) {
+    let key; try { key = await crypto.subtle.importKey('raw-public', fromB64url(jwk.pub), ML_DSA_65, false, ['verify']); } catch { return { ok: false, reason: 'ml_dsa_unavailable' }; }
+    ok = await crypto.subtle.verify(ML_DSA_65, key, sigBytes, enc.encode(base));
+  } else ok = await crypto.subtle.verify({ name: 'Ed25519' }, await importPublic(jwk), sigBytes, enc.encode(base));
+  return ok ? { ok: true, keyid: p.keyid, ...(pqKey ? { alg: 'ml-dsa-65' } : {}) } : { ok: false, reason: 'signature_invalid' }; // the Ed25519 answer keeps its shape
 }
 
 /** Strip a JWK down to the PUBLIC fields plus the AdCP pin markers (never leak `d`). */

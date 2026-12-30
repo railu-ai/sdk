@@ -32,7 +32,7 @@ test('an envelope field is outside the signature: changing it never breaks a gen
 });
 
 test('the shared list holds every envelope field the server appends', () => {
-  for (const f of ['signature', 'tracking', 'verify', 'trace', 'declared_winner_seat', 'declared_winner_seat_note']) assert.ok(RECEIPT_ENVELOPE_FIELDS.includes(f), f);
+  for (const f of ['signature', 'tracking', 'verify', 'trace', 'declared_winner_seat', 'declared_winner_seat_note', 'data_reveal', 'data_reveal_note']) assert.ok(RECEIPT_ENVELOPE_FIELDS.includes(f), f);
   const p = signedPart(RECEIPT);
   for (const f of RECEIPT_ENVELOPE_FIELDS) assert.equal(f in p, false, f);
   assert.equal(p.execution_id, RECEIPT.execution_id);

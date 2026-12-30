@@ -17,7 +17,8 @@ OUT = ROOT / "railu" / "_schema.py"
 
 # TypedDict name -> component schema (None: built from an inline schema below)
 TYPES = ["Pricing", "Product", "MediaBuy", "Delivery", "Pacing", "AgentView", "RegisterResult", "Error",
-         "InventoryProduct", "ImportResult", "Property", "Seller", "SellerSummary"]
+         "InventoryProduct", "ImportResult", "Property", "Seller", "SellerSummary",
+         "WebhookEnvelope", "AppListing", "SandboxGrant", "AccessRequest", "AppUsage"]  # Epic 143
 PRIMS = {"string": "str", "integer": "int", "number": "float", "boolean": "bool", "array": "list", "object": "dict"}
 
 
@@ -64,6 +65,21 @@ def render(spec: dict) -> str:
                 raise SystemExit(f"{name}.{field} is not a Python identifier; use the functional TypedDict form")
             out.append(f"    {field}: {py_type(fs, known)}")
         out.append("")
+    # Epic 143 G6: one TypedDict per webhook event (its envelope with `data` typed), and EVENT_TYPES: type -> class
+    events = []
+    for name, sc in spec["components"]["schemas"].items():
+        parts = sc.get("allOf") or []
+        if len(parts) != 2 or parts[0].get("$ref") != "#/components/schemas/WebhookEnvelope":
+            continue
+        typ = parts[1]["properties"]["type"].get("const")
+        fields = list((parts[1]["properties"]["data"].get("properties") or {}).keys())
+        dname = name[:-len("Event")] + "Data"
+        out += ["", f"class {dname}(TypedDict, total=False):"]
+        ok_fields = [f for f in fields if f.isidentifier() and not keyword.iskeyword(f)]
+        out += [f"    {f}: Any" for f in ok_fields] or ["    pass"]
+        out += ["", f"class {name}(WebhookEnvelope, total=False):", f'    """{typ}: {sc.get("description", "")}"""', f"    data: {dname}  # type: ignore[misc]", ""]
+        events.append((typ, name))
+    out += ["", "# every event type in the catalog -> its TypedDict", "EVENT_TYPES: dict = {"] + [f'    "{t}": {n},' for t, n in sorted(events)] + ["}", ""]
     return "\n".join(out).rstrip() + "\n"
 
 

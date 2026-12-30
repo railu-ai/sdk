@@ -96,8 +96,15 @@ export async function verifyInboundSignature(a = {}) {
 export function normalizePublicJwk(input, kidFallback) {
   const j = (input && typeof input === 'object' && !Array.isArray(input)) ? input : null;
   if (!j) return { ok: false, error: 'jwk_required' };
-  if (j.d != null) return { ok: false, error: 'private_key_rejected' }; // caller must submit the PUBLIC key only
-  if (j.kty !== 'OKP' || j.crv !== 'Ed25519') return { ok: false, error: 'not_ed25519' };
+  if (j.d != null || j.priv != null) return { ok: false, error: 'private_key_rejected' }; // caller must submit the PUBLIC key only
+  if (j.kty === 'AKP') { // Epic 155 P5: an ML-DSA-65 key (JOSE AKP), post-quantum
+    if (j.alg !== 'ML-DSA-65') return { ok: false, error: 'unsupported_alg', hint: 'AKP keys are ML-DSA-65' };
+    if (typeof j.pub !== 'string' || j.pub.replace(/=+$/, '').length !== 2603) return { ok: false, error: 'bad_pub', hint: 'pub is the 1,952-byte ML-DSA-65 public key, base64url' };
+    const kid = (typeof j.kid === 'string' && j.kid.trim()) ? j.kid.trim().slice(0, 120) : (kidFallback || '');
+    if (!kid) return { ok: false, error: 'kid_required' };
+    return { ok: true, jwk: { kty: 'AKP', alg: 'ML-DSA-65', pub: j.pub.replace(/=+$/, ''), kid, use: 'sig', adcp_use: 'request-signing' } };
+  }
+  if (j.kty !== 'OKP' || j.crv !== 'Ed25519') return { ok: false, error: 'not_ed25519', hint: 'an Ed25519 key (kty OKP) or an ML-DSA-65 key (kty AKP)' };
   if (typeof j.x !== 'string' || j.x.length < 10) return { ok: false, error: 'bad_x' };
   const kid = (typeof j.kid === 'string' && j.kid.trim()) ? j.kid.trim().slice(0, 120) : (kidFallback || '');
   if (!kid) return { ok: false, error: 'kid_required' };
@@ -154,10 +161,14 @@ export function reputationClaims(a = {}) {
 // the Ed25519 signature checks out. Accepts base64 or base64url signatures. NEVER throws (bad input → false).
 export async function verifyPossession(jwk, challenge, signatureB64) {
   try {
-    if (!jwk || typeof jwk.x !== 'string' || typeof signatureB64 !== 'string') return false;
-    const norm = signatureB64.replace(/-/g, '+').replace(/_/g, '/');
-    const bin = atob(norm + '==='.slice((norm.length + 3) % 4));
-    const sig = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) sig[i] = bin.charCodeAt(i);
+    if (!jwk || typeof signatureB64 !== 'string') return false;
+    const bytes = (b64) => { const n = b64.replace(/-/g, '+').replace(/_/g, '/'); const bin = atob(n + '==='.slice((n.length + 3) % 4)); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+    const sig = bytes(signatureB64);
+    if (jwk.kty === 'AKP' && jwk.alg === 'ML-DSA-65' && typeof jwk.pub === 'string') { // Epic 155 P5
+      const key = await crypto.subtle.importKey('raw-public', bytes(jwk.pub), 'ML-DSA-65', false, ['verify']);
+      return await crypto.subtle.verify('ML-DSA-65', key, sig, new TextEncoder().encode(String(challenge)));
+    }
+    if (typeof jwk.x !== 'string') return false;
     const key = await crypto.subtle.importKey('jwk', { kty: jwk.kty, crv: jwk.crv, x: jwk.x }, { name: 'Ed25519' }, false, ['verify']);
     return await crypto.subtle.verify({ name: 'Ed25519' }, key, sig, new TextEncoder().encode(String(challenge)));
   } catch { return false; }
@@ -172,4 +183,20 @@ export function mergeAgentKey(existing, jwk, nowMs) {
   // keep the most-recently-registered MAX_AGENT_KEYS
   list.sort((a, b) => (Number(b.registered_ms) || 0) - (Number(a.registered_ms) || 0));
   return list.slice(0, MAX_AGENT_KEYS);
+}
+
+// Epic 155 P5: check a signature with a key an agent (or a visitor) publishes, Ed25519 (OKP) or ML-DSA-65 (AKP), over
+// `bytes`. The signature object's alg must match the key's. NEVER throws (bad input or no ML-DSA in the runtime → false).
+export async function verifyWithJwk(jwk, sig, bytes) {
+  try {
+    if (!jwk || !sig || typeof sig.sig !== 'string') return false;
+    const raw = (b64) => { const n = String(b64).replace(/-/g, '+').replace(/_/g, '/'); const bin = atob(n + '==='.slice((n.length + 3) % 4)); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+    if (jwk.kty === 'AKP' && jwk.alg === 'ML-DSA-65' && sig.alg === 'ML-DSA-65' && typeof jwk.pub === 'string') {
+      return await crypto.subtle.verify('ML-DSA-65', await crypto.subtle.importKey('raw-public', raw(jwk.pub), 'ML-DSA-65', false, ['verify']), raw(sig.sig), bytes);
+    }
+    if (jwk.crv === 'Ed25519' && sig.alg === 'Ed25519' && typeof jwk.x === 'string') {
+      return await crypto.subtle.verify({ name: 'Ed25519' }, await crypto.subtle.importKey('jwk', { kty: 'OKP', crv: 'Ed25519', x: jwk.x }, { name: 'Ed25519' }, false, ['verify']), raw(sig.sig), bytes);
+    }
+    return false;
+  } catch { return false; }
 }

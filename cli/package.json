@@ -1,0 +1,16 @@
+{
+  "name": "@railu/cli",
+  "version": "0.3.1",
+  "description": "The Railu CLI: run your account and sandbox agents (mandate, deals, serve test, receipts, any /v1 operation) and build apps: sign in, list your apps, relay your app's sandbox events to localhost with real signatures, trigger any event type, tail and replay, and the builder MCP over stdio.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": { "railu": "bin/railu.mjs" },
+  "files": ["bin", "src", "README.md", "LICENSE"],
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test test/*.test.mjs" },
+  "dependencies": { "@railu/sdk": "^0.5.0" },
+  "publishConfig": { "access": "public" },
+  "homepage": "https://docs.railu.dev/build-from-your-terminal/",
+  "repository": { "type": "git", "url": "https://github.com/railu-ai/sdk.git", "directory": "cli" },
+  "keywords": ["railu", "cli", "webhooks", "mcp", "advertising", "agents"]
+}

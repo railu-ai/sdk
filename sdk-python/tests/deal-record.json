@@ -1,0 +1,61 @@
+{
+ "answer": {
+  "record": {
+   "schema": "railu.deal-record/1",
+   "deal_id": "deal_fix",
+   "version": 1,
+   "prev": null,
+   "name": "Fixture",
+   "seller": "s1",
+   "buyer": "b1",
+   "executors": [
+    "b1"
+   ],
+   "proposed_by": "buyer",
+   "pricing": {
+    "model": "fixed_cpm",
+    "cpm": 12.5
+   },
+   "currency": "USD",
+   "inventory": {
+    "product_ids": [
+     "p1"
+    ]
+   },
+   "flight": {
+    "start_ms": 1797000000000,
+    "end_ms": 1799000000000
+   },
+   "terms": {
+    "impressions_per_day": 5000
+   },
+   "mandate_versions": {
+    "seller": null,
+    "buyer": null
+   },
+   "accepted": {
+    "by": "s1",
+    "at_ms": 1797000001000
+   },
+   "mode": "live",
+   "issued_ms": 1797000002000,
+   "issuer": "railu"
+  },
+  "signature": {
+   "alg": "Ed25519",
+   "kid": "k1",
+   "sig": "3cc-2pkefkJ4ymQwD9bwo4Jhr61LsjTUa4zUAHqse9A9v2UFsGv-PxZRThSb2-5X0JG2qIBDJTXPfqy5_oOIAw"
+  }
+ },
+ "jwks": {
+  "keys": [
+   {
+    "kty": "OKP",
+    "crv": "Ed25519",
+    "x": "nuFDU5JBNZ7qHOqP-Xk0-diWVfMYC1YIO1e-lWJYVvA",
+    "kid": "k1"
+   }
+  ]
+ },
+ "hash": "sha256:93XjUnUiRrg0bdveefd72JPJc-c0eXDjEGtjoiez9Tw"
+}

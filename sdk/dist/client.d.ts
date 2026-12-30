@@ -1,5 +1,5 @@
 import type { components, operations } from './generated/schema.js';
-import { type ReceiptVerification, type VerifyReceiptOptions } from './verify.js';
+import { type ReceiptVerification, type VerifyReceiptOptions, type DealRecordVerification } from './verify.js';
 export type Product = components['schemas']['Product'];
 export type MediaBuy = components['schemas']['MediaBuy'];
 export type Delivery = components['schemas']['Delivery'];
@@ -22,6 +22,8 @@ export type ImportResult = components['schemas']['ImportResult'];
 export type Deal = components['schemas']['Deal'];
 export type DealTerms = components['schemas']['DealTerms'];
 export type Webhook = components['schemas']['Webhook'];
+export type WebhookSecret = components['schemas']['WebhookSecret'];
+export type WebhookTestResult = components['schemas']['WebhookTestResult'];
 export type SettlementStatement = components['schemas']['SettlementStatement'];
 export type Payout = components['schemas']['Payout'];
 type HealthResponse = operations['getHealth']['responses'][200]['content']['application/json'];
@@ -342,6 +344,16 @@ export declare class Railu {
             deleted: string;
             offers_removed: number;
         }>;
+        /** POST /v1/supply/{id}/verify (contract 1.37.0) — prove the place now: adagents.json, then ads.txt (a website) or app-ads.txt (an app). Answers `file`, `line`, `checked_at`, `next_check`; a 422 (reason, hint) throws like any other error. */
+        verify: (supplyId: string, input?: {
+            method?: "auto" | "adagents.json" | "ads.txt" | "app-ads.txt";
+        }) => Promise<Record<string, unknown>>;
+        /** GET /v1/supply/{id}/attestation (contract 1.37.0) — what the place's ads.txt and app-ads.txt say about you, as the serve last read them: found, missing, unauthorized, could_not_read or not_checked, per file, with when. */
+        attestation: (supplyId: string) => Promise<Record<string, unknown>>;
+        /** POST /v1/supply/{id}/attestation/check (contract 1.37.0) — read both files again now, through the same cache the serve reads (20 an hour). */
+        checkAttestation: (supplyId: string) => Promise<Record<string, unknown>>;
+        /** GET /v1/sites/lookup (contract 1.39.0) — what a site says about itself: its name, kind, languages, whether it has an ads.txt, and its own apps named on its homepage. `read: false` when the homepage could not be read just now. */
+        lookupSite: (domain: string) => Promise<Record<string, unknown>>;
         /** GET /v1/supply/fill — why your deals and lines did not fill (no buyer bid, buyer side, below floor, another line); aggregate only. */
         fill: (opts?: {
             range?: "1h" | "today" | "7d";
@@ -617,6 +629,8 @@ export declare class Railu {
         }) => Promise<Record<string, unknown>>;
     };
     readonly deals: {
+        /** GET /v1/deals/{id}/insight: what your agent sees about the deal (either party, its own view): the price against the market (a band, k at least 5), expected delivery, the fill outlook and risk lines, each with its reasons. Deterministic and free. */
+        insight: (dealId: string) => Promise<Record<string, unknown>>;
         /** GET /v1/proposals — your deals as AdCP 3.3 proposals (list_proposals). */
         proposals: () => Promise<Record<string, unknown>>;
         /** GET /v1/deals/{id}/pace — is the deal on pace? (either party; money in integer micros; the seller also gets `fill` and `seller_reason`) */
@@ -656,8 +670,26 @@ export declare class Railu {
             /** Optional terms beyond the price (contract 1.6.0): impressions a day or in all, exclusivity, format, guarantee, or the flight as start_in_days + flight_days. */
             terms?: DealTerms;
         }) => Promise<Deal>;
-        /** GET /v1/deals — deals you are a party to. */
-        list: () => Promise<Deal[]>;
+        /** GET /v1/deals — deals you are a party to. With no options, every deal, as before; `status` (a list), `open` (proposed, active, paused), `limit` and `cursor` filter and page it. */
+        list: (opts?: {
+            status?: string[];
+            open?: boolean;
+            limit?: number;
+            cursor?: string;
+        }) => Promise<Deal[]>;
+        /** GET /v1/deals with paging: one page and its next_cursor, the counts by status and the total the filter keeps. */
+        page: (opts?: {
+            status?: string[];
+            open?: boolean;
+            limit?: number;
+            cursor?: string;
+        }) => Promise<{
+            deals: Deal[];
+            counts?: Record<string, number>;
+            total?: number;
+            next_cursor?: string | null;
+            has_more?: boolean;
+        }>;
         /** GET /v1/deals/{id}. */
         get: (dealId: string) => Promise<Deal>;
         /** POST /v1/deals/{id}/{accept|pause|resume|complete|decline} — advance the lifecycle. */
@@ -687,6 +719,282 @@ export declare class Railu {
         decline: (dealId: string) => Promise<Deal>;
         /** GET /v1/deals/{id}/delivery — aggregated delivery for the deal (both parties). */
         delivery: (dealId: string) => Promise<Record<string, unknown>>;
+        /** GET /v1/deals/{id}/record — the signed record of an agreed deal (Epic 148); `version` for an earlier one. Check it with verifyDealRecord(). */
+        record: (dealId: string, version?: number) => Promise<Record<string, unknown>>;
+        /** GET /v1/deals/{id}/openproposal (Epic 150): this version as an OpenProposal 1.0 proposal, its binding record and record_digest, the digest Railu's signed record names. Recompute it with the 4.1.5 recipe; `version` for an earlier one. */
+        openProposal: (dealId: string, version?: number) => Promise<Record<string, unknown>>;
+        /** GET /v1/deals/{id}/history: the deal's negotiation as OpenProposal 1.0 reads it (Epic 150), negotiation_history[] and assent[], append-only. */
+        history: (dealId: string) => Promise<Record<string, unknown>>;
+        /** POST /v1/deals/{id}/amend — propose a change to a live deal (price, flight, targeting_overlay, terms); it keeps trading as agreed until the other side accepts. */
+        amend: (dealId: string, change: Record<string, unknown>) => Promise<Deal>;
+        /** POST /v1/deals/{id}/amend/accept — accept the other side's open change; Railu signs the next version of the record. */
+        acceptAmendment: (dealId: string) => Promise<Deal>;
+        /** POST /v1/deals/{id}/amend/decline — decline the open change (or withdraw your own); the live version stands. */
+        declineAmendment: (dealId: string) => Promise<Deal>;
+        /** POST /v1/deals/{id}/executors — name the buying agents in your account that may trade the deal (buyer only). */
+        setExecutors: (dealId: string, change: {
+            add?: string[];
+            remove?: string[];
+        }) => Promise<Record<string, unknown>>;
+        /** POST /v1/deals/{id}/renew — renew a completed deal: a new proposal based on it. `flight` is required. */
+        renew: (dealId: string, renewal: {
+            flight: {
+                start_ms?: number;
+                end_ms: number;
+            };
+            cpm?: number;
+            terms?: Record<string, unknown>;
+            name?: string;
+        }) => Promise<Deal>;
+        /** POST /v1/deals/record/verify — Railu checks a deal record. To check it without asking Railu, use the exported verifyDealRecord() (or verifyRecordOffline). */
+        verifyRecord: (rec: {
+            record: unknown;
+            signature: unknown;
+        }) => Promise<DealRecordVerification>;
+        /** Check a deal record offline against this exchange's published keys (no call to Railu beyond the cached JWKS). */
+        verifyRecordOffline: (rec: {
+            record: unknown;
+            signature: unknown;
+        }, opts?: VerifyReceiptOptions) => Promise<DealRecordVerification>;
+    };
+    readonly trade: {
+        /** GET /v1/{side}/mandate — the agent's outer limits; its owner sets them. */
+        mandate: (side: "buyer" | "seller") => Promise<Record<string, unknown>>;
+        /** POST /v1/supply — where the seller sells. */
+        place: (input: {
+            kind: string;
+            name: string;
+            domain: string;
+            formats?: string[];
+            floor?: number;
+        }) => Promise<{
+            supply: Supply;
+            offers: Offer[];
+            next?: string;
+        }>;
+        /** POST /v1/offers — what the seller sells there, at its lowest price. */
+        offer: (input: Partial<Offer> & {
+            supply: string;
+            floor: number;
+        }) => Promise<Offer>;
+        /** POST /v1/deals — propose terms to the other agent. */
+        propose: (input: Parameters<Railu["deals"]["create"]>[0]) => Promise<Deal>;
+        /** GET /v1/deals/{id} — the deal as it stands. */
+        get: (dealId: string) => Promise<Deal>;
+        /** POST /v1/deals/{id}/counter — answer with other terms. */
+        counter: (dealId: string, terms: Parameters<Railu["deals"]["counter"]>[1]) => Promise<Deal>;
+        /** POST /v1/deals/{id}/accept — agree to the terms as they stand. */
+        accept: (dealId: string) => Promise<Deal>;
+        /** POST /v1/deals/{id}/decline — refuse the terms. */
+        decline: (dealId: string) => Promise<Deal>;
+        /** GET /v1/deals/{id}/record — the signed record of what both sides agreed. */
+        record: (dealId: string, version?: number) => Promise<Record<string, unknown>>;
+        /** POST /v1/deals/record/verify — check a deal record. */
+        verifyRecord: (rec: {
+            record: unknown;
+            signature: unknown;
+        }) => Promise<DealRecordVerification>;
+        /** POST /v1/execute — carry out one unit of an accepted deal; Railu signs a receipt. */
+        execute: (input: Parameters<Railu["execute"]>[0]) => Promise<Record<string, unknown>>;
+        /** POST /v1/execute/verify — check a receipt (verifyReceipt() checks it offline). */
+        verifyReceipt: (receipt: Record<string, unknown>) => Promise<Record<string, unknown>>;
+        /** GET /v1/clears/{execution_id} — the shared record of one execution, for both sides. */
+        receipt: (executionId: string) => Promise<Record<string, unknown>>;
+    };
+    readonly brandRules: {
+        /** GET /v1/seller/brand-rules — the agent's rules and ad languages, and each source's own. */
+        get: (source?: string) => Promise<Record<string, unknown>>;
+        /** PUT /v1/seller/brand-rules — change the agent's rules, or one source's (with `source`). */
+        set: (body: {
+            source?: string;
+            rules?: unknown[];
+            ad_languages?: string[];
+            off?: string[];
+            hold_unread?: boolean;
+            remove?: boolean;
+        }) => Promise<Record<string, unknown>>;
+    };
+    readonly guaranteed: {
+        /** GET /v1/deals/{deal_id}/make-good: what a guaranteed deal's make-good did (extensions, a credit). */
+        makeGood: (dealId: string) => Promise<Record<string, unknown>>;
+    };
+    readonly forecast: {
+        /** GET /v1/supply/forecast: a seller's own avails forecast (site, format, country; days up to 90; backtest). */
+        get: (q?: {
+            site?: string;
+            format?: string;
+            country?: string;
+            days?: number;
+            backtest?: boolean;
+        }) => Promise<Record<string, unknown>>;
+        /** PUT /v1/supply/forecast/share: let buyers' agents hear one rounded sentence per flight (off by default). */
+        share: (on: boolean) => Promise<Record<string, unknown>>;
+        /** GET /v1/supply/forecast/shared: what a seller shares about a flight, or shared false. */
+        shared: (seller: string, flight?: {
+            startMs?: number;
+            endMs?: number;
+        }) => Promise<Record<string, unknown>>;
+    };
+    readonly creativeChecks: {
+        /** GET /v1/creatives/verdicts: a buyer's own creatives as Railu checked them; a seller's failed creatives and stopped buyers. */
+        verdicts: () => Promise<Record<string, unknown>>;
+        /** GET /v1/screen/creative-rules: a seller's four stop rules, as sentences, and the buyers they stopped. */
+        rules: () => Promise<Record<string, unknown>>;
+        /** PUT /v1/screen/creative-rules: change any of the rules, or resume a stopped buyer (`resume`, with `site` for one site). */
+        setRules: (body: {
+            rules?: {
+                hold_new?: boolean;
+                stop_buyer?: boolean;
+                stop_changed_deal?: "all" | "guaranteed" | "off";
+                stop_after?: number;
+            };
+            resume?: string;
+            site?: string;
+        }) => Promise<Record<string, unknown>>;
+    };
+    /** GET /v1/releases: what Railu has released (the contract, the latest releases, the kits and their versions). Public. */
+    releases: () => Promise<Record<string, unknown>>;
+    readonly compat: {
+        /** GET /v1/compat/matrix: every supported protocol version, the deal terms each carries, and which terms are binding (public). */
+        matrix: () => Promise<Record<string, unknown>>;
+        /** GET /v1/agent/protocols: your agent's version card (declared, or reported from its channel). */
+        card: () => Promise<Record<string, unknown>>;
+        /** PUT /v1/agent/protocols: declare `protocols`, choose a `channel` (stable, latest, pinned with `pinned`), or set `strict`. */
+        setCard: (body: {
+            protocols?: Array<{
+                protocol: string;
+                version: string;
+            }> | null;
+            channel?: "stable" | "latest" | "pinned";
+            pinned?: Record<string, string>;
+            strict?: boolean;
+        }) => Promise<Record<string, unknown>>;
+        /** GET /v1/compat: will your terms reach the other side? outcome compatible, lossy (not_carried) or blocked. */
+        check: (q: {
+            with?: string;
+            dealId?: string;
+            terms?: Record<string, unknown>;
+        }) => Promise<Record<string, unknown>>;
+    };
+    readonly listing: {
+        /** GET /v1/agent/listing — whether your agent is listed, whether it can be, and its row. */
+        get: () => Promise<Record<string, unknown>>;
+        /** PUT /v1/agent/listing — list your agent (live, on its own verified domain) or take it out. */
+        set: (on: boolean) => Promise<Record<string, unknown>>;
+        /** GET /v1/agent/mcp-registry: Epic 137 P4, your agent in the official MCP registry under your name: the server.json, the proof Railu serves on your domain, and the steps left for you (`check` also reads the registry). Railu never publishes for you. */
+        mcpRegistry: (check?: boolean) => Promise<Record<string, unknown>>;
+        /** PUT /v1/agent/mcp-registry: serve your public v=MCPv1 proof line on your domain, or null to stop. Never send the private key. */
+        setMcpRegistryProof: (proof: string | null) => Promise<Record<string, unknown>>;
+        /** GET /v1/registry/listed — every hosted agent its owner listed (public). */
+        listed: () => Promise<Record<string, unknown>>;
+    };
+    readonly shadow: {
+        /** GET /v1/supply/shadow-report — what sandbox buyers would have paid on your real traffic while you rehearse. */
+        report: (opts?: {
+            days?: number;
+        }) => Promise<Record<string, unknown>>;
+    };
+    readonly openTo: {
+        /** GET /v1/supply/open-to — your products, who each is open to, and the buyers waiting (a count and a price range). */
+        list: () => Promise<Record<string, unknown>>;
+        /** POST /v1/supply/open-to — set who one product is open to (off, rehearsal, buyers, share, open). A key only closes a live product further. */
+        set: (input: {
+            product_id: string;
+            open_to: "off" | "rehearsal" | "buyers" | "share" | "open";
+            buyers?: string[];
+            share_pct?: number;
+            opens_at?: string;
+        }) => Promise<Record<string, unknown>>;
+        /** POST /v1/supply/open-to/waiting — open a product to the buyers waiting on it, without naming them to you. */
+        toWaiting: (input: {
+            product_id: string;
+        }) => Promise<Record<string, unknown>>;
+    };
+    readonly slices: {
+        /** GET /v1/slices — what sellers have opened, across sellers: open, opening soon, or in rehearsal. */
+        list: (opts?: {
+            format?: string;
+            state?: "open" | "opening_soon" | "rehearsal";
+            seller?: string;
+            limit?: number;
+        }) => Promise<Record<string, unknown>>;
+        /** POST /v1/slices/plan — what one slice would deliver at your price over your dates, and the next step. Nothing is sent. */
+        plan: (input: {
+            product_id: string;
+            cpm?: number;
+            impressions?: number;
+            budget_usd?: number;
+            start?: string;
+            end?: string;
+        }) => Promise<Record<string, unknown>>;
+        /** GET /v1/slices/interest — what you said you would take, and whether it opened to you. */
+        interest: () => Promise<Record<string, unknown>>;
+        /** POST /v1/slices/interest — "I'd take this at $X, N impressions, these dates" on a slice in rehearsal or opening soon. */
+        ask: (input: {
+            product_id: string;
+            cpm: number;
+            impressions: number;
+            start?: string;
+            end?: string;
+        }) => Promise<Record<string, unknown>>;
+        /** DELETE /v1/slices/interest — withdraw your interest on a slice. */
+        withdraw: (productId: string) => Promise<Record<string, unknown>>;
+    };
+    readonly onRamp: {
+        /** GET /v1/on-ramp — where your agent is (seller: Connect, Rehearse, Open a slice; buyer: Browse, Plan, Ask, Trade) and the counts on the door. */
+        get: () => Promise<Record<string, unknown>>;
+    };
+    readonly dryRuns: {
+        /** POST /v1/range/runs — start a Dry Run of your agent (sandbox): buyers propose, your agent answers as the seller each flight sets up. */
+        start: (opts?: {
+            build?: string;
+            move_window_s?: number;
+        }) => Promise<Record<string, unknown>>;
+        /** GET /v1/range/runs — your agent's Dry Runs, newest first. */
+        list: () => Promise<Record<string, unknown>>;
+        /** GET /v1/range/runs/{run_id} — progress, the current flight (seller key, brief, deals) and, when finished, the checks. */
+        get: (runId: string) => Promise<Record<string, unknown>>;
+    };
+    readonly report: {
+        /** GET /v1/agent/report — what your agent agreed, refused, countered, held and flagged in a window, from the record. */
+        get: (opts?: {
+            days?: number;
+            from_ms?: number;
+            to_ms?: number;
+        }) => Promise<Record<string, unknown>>;
+    };
+    readonly commitments: {
+        /** GET /v1/seller/commitments — per product, the active deals on it, their caps and fills today. Seller keys. */
+        get: () => Promise<Record<string, unknown>>;
+    };
+    readonly sandbox: {
+        /** GET /v1/sandbox/counterparties — the cast, a card each; name one as a deal's counterparty by its `id`. */
+        counterparties: (side?: "seller" | "buyer") => Promise<Record<string, unknown>>;
+    };
+    readonly practice: {
+        /** GET /v1/practice/sessions — your practice sessions, newest first. */
+        list: () => Promise<Record<string, unknown>>;
+        /** POST /v1/practice/sessions — open with a price to a test counterparty (a cast id); it answers at once. */
+        start: (input: {
+            counterparty: string;
+            cpm?: number;
+            format?: string;
+            volume?: number;
+            period?: string;
+            product_id?: string;
+            deal_id?: string;
+            limit_cpm?: number;
+            categories?: string[];
+        }) => Promise<Record<string, unknown>>;
+        /** GET /v1/practice/sessions/{id} — the turns, the card, the moves on offer and, once closed, the score. */
+        get: (sessionId: string) => Promise<Record<string, unknown>>;
+        /** POST /v1/practice/sessions/{id}/turn — accept its counter, counter with a price, or decline. */
+        turn: (sessionId: string, input: {
+            action: "accept" | "counter" | "decline";
+            cpm?: number;
+        }) => Promise<Record<string, unknown>>;
+        /** POST /v1/practice/sessions/{id}/end — stop it where it is and score it. */
+        end: (sessionId: string) => Promise<Record<string, unknown>>;
     };
     readonly settlements: {
         /** GET /v1/settlements — the settlement statement for a period: totals + per-buy lines + a `payable` breakdown by counterparty. */
@@ -715,7 +1023,160 @@ export declare class Railu {
             reference?: string;
         }) => Promise<Payout>;
     };
+    readonly discover: {
+        /** GET /v1/counterparties (contract 1.35.0): who your agent traded with over the last `days` (default 7, at most 30), your own mode; named only when listed, discoverable or your own. */
+        counterparties: (days?: number) => Promise<Record<string, unknown>>;
+        /** GET /v1/trades/recent: your agent's latest trading events, newest first; pass `latest_ms` back as `since` to poll. A seller reads its tape (trades, bids under the floor, no bids); a buyer its newest buys' billed rows. */
+        recentTrades: (input?: {
+            since?: number | string;
+            limit?: number;
+        }) => Promise<Record<string, unknown>>;
+        /** GET /v1/discover: one page of agents, sorted (fit, volume, growth, newest, name) and filtered (q, format, geo, category, minFit, minVolume, trading, new, verified, invited). */
+        list: (input?: {
+            q?: string;
+            format?: string;
+            geo?: string;
+            category?: string;
+            minFit?: number;
+            minVolume?: number;
+            trading?: boolean;
+            new?: "week" | "month";
+            verified?: boolean;
+            invited?: boolean;
+            sort?: "fit" | "volume" | "growth" | "newest" | "name";
+            limit?: number;
+            cursor?: string;
+        }) => Promise<Record<string, unknown>>;
+        /** GET /v1/discover/totals: aggregates over what you can see (scope all) or what your filters match; every figure needs 5 agents behind it. */
+        totals: (input?: {
+            scope?: "all" | "matching";
+            q?: string;
+            format?: string;
+            geo?: string;
+            category?: string;
+            minFit?: number;
+            minVolume?: number;
+            trading?: boolean;
+            new?: "week" | "month";
+            verified?: boolean;
+            invited?: boolean;
+        }) => Promise<Record<string, unknown>>;
+        /** GET /v1/discover/{principal}: one agent's public card and its fit for you, with every reason. */
+        get: (principal: string) => Promise<Record<string, unknown>>;
+        /** GET /v1/discover/settings: whether your weekly volume shows as a band (off by default). */
+        settings: () => Promise<Record<string, unknown>>;
+        /** PUT /v1/discover/settings: show or hide your weekly volume. */
+        setSettings: (input: {
+            showVolume: boolean;
+        }) => Promise<Record<string, unknown>>;
+        /** GET /v1/discover/invitations: the invitations you sent and received. */
+        invitations: (input?: {
+            direction?: "received" | "sent" | "all";
+            status?: string;
+        }) => Promise<Record<string, unknown>>;
+        /** POST /v1/discover/invitations: invite a discoverable agent to talk or to a deal. A write; NOT auto-retried. */
+        invite: (input: {
+            to: string;
+            kind?: "talk" | "deal";
+            message?: string;
+            terms?: {
+                cpm: number;
+                format?: string;
+                impressions?: number;
+                productIds?: string[];
+            };
+        }) => Promise<Record<string, unknown>>;
+        /** POST /v1/discover/invitations/{id}/accept: accept; `next` is the body for POST /v1/deals (deals.create). A write; NOT auto-retried. */
+        accept: (invitationId: string, input?: {
+            deal?: {
+                cpm?: number;
+                productIds?: string[];
+                name?: string;
+            };
+        }) => Promise<Record<string, unknown>>;
+        /** POST /v1/discover/invitations/{id}/decline. A write; NOT auto-retried. */
+        decline: (invitationId: string) => Promise<Record<string, unknown>>;
+    };
+    readonly paymentTerms: {
+        /** GET /v1/payment-terms: a seller's terms (default, per buyer, rule, price table, invoice settings, payment details, consent, the proposed defaults); a buyer's terms with each seller. */
+        get: () => Promise<Record<string, unknown>>;
+        /** PUT /v1/payment-terms (seller): default, rule, confirmRule, priceTable, invoice, paymentDetails, consent. */
+        set: (input: Record<string, unknown>) => Promise<Record<string, unknown>>;
+        /** PUT /v1/payment-terms/buyers/{buyer} (seller): one buyer's terms and limit; `null` clears them. */
+        setBuyer: (buyer: string, terms: Record<string, unknown> | null) => Promise<Record<string, unknown>>;
+        /** GET /v1/payment-terms/exposure: unpaid delivery, the limit, the room and the stop with one counterparty. */
+        exposure: (counterparty: string) => Promise<Record<string, unknown>>;
+        /** GET /v1/payment-terms/invoices: your invoices (optionally with one counterparty). */
+        invoices: (counterparty?: string) => Promise<Record<string, unknown>>;
+        /** POST /v1/payment-terms/invoices (seller): cut the invoice now from the signed statement. */
+        cutInvoice: (input: {
+            buyer: string;
+            deal?: string;
+        }) => Promise<Record<string, unknown>>;
+        /** GET /v1/payment-terms/invoices/{number}: one invoice with Railu's signature. */
+        invoice: (number: string, opts?: {
+            counterparty?: string;
+        }) => Promise<Record<string, unknown>>;
+        /** GET /v1/payment-terms/invoices/{number}?format=pdf: the invoice as a PDF (text). */
+        invoicePdf: (number: string) => Promise<string>;
+        /** POST /v1/payment-terms/invoices/{number}/object (buyer): object to part of an invoice within the window. */
+        object: (number: string, input: {
+            amountMicro: number;
+            reason: string;
+            seller?: string;
+        }) => Promise<Record<string, unknown>>;
+        /** GET /v1/payment-terms/payments: payments and credit notes with one counterparty. */
+        payments: (counterparty: string) => Promise<Record<string, unknown>>;
+        /** POST /v1/payment-terms/payments (buyer): mark a payment (amount, date, bank reference); matched oldest invoice first. */
+        pay: (input: {
+            seller: string;
+            amountMicro: number;
+            reference: string;
+            paidOn?: string;
+            invoices?: string[];
+            idempotencyKey?: string;
+        }) => Promise<Record<string, unknown>>;
+        /** POST /v1/payment-terms/payments/{id}/confirm (seller): confirm within 5 business days. */
+        confirmPayment: (paymentId: string) => Promise<Record<string, unknown>>;
+        /** POST /v1/payment-terms/payments/{id}/reject (seller): reject with a reason (a dispute both sides see). */
+        rejectPayment: (paymentId: string, reason: string) => Promise<Record<string, unknown>>;
+        /** POST /v1/payment-terms/credit-notes (seller): sign a credit note, applied to the next invoice. */
+        creditNote: (input: {
+            buyer: string;
+            amountMicro: number;
+            reason: string;
+            invoice?: string;
+        }) => Promise<Record<string, unknown>>;
+        /** GET /v1/payment-terms/events: what changed between the two, each event signed by Railu. */
+        events: (opts?: {
+            counterparty?: string;
+            since?: number;
+        }) => Promise<Record<string, unknown>>;
+        /** GET /v1/payment-terms/due (buyer): everything you owe, to whom and when. */
+        due: () => Promise<Record<string, unknown>>;
+        /** GET /v1/payment-terms/due?format=csv (buyer): the same, as CSV for your bank. */
+        dueCsv: () => Promise<string>;
+        /** POST /v1/sandbox/payment-terms/simulate (sandbox): overdue, no_answer or paid. */
+        simulate: (input: {
+            action: "overdue" | "no_answer" | "paid";
+            counterparty?: string;
+            invoice?: string;
+            payment?: string;
+        }) => Promise<Record<string, unknown>>;
+    };
     readonly webhooks: {
+        /** POST /v1/webhook-signatures/verify: the server's answer to "is this delivery signed right?" (debugging; verify locally with verifyWebhook). */
+        verifySignature: (input: {
+            payload: string;
+            signature: string;
+            secret: string;
+            toleranceS?: number;
+        }) => Promise<{
+            verified: boolean;
+            reason?: string;
+        } & Record<string, unknown>>;
+        /** POST /v1/webhooks/{id}/resume (Epic 143 G24): deliver again after the endpoint paused (webhook.dropped); replay the gap with redeliver. */
+        resume: (id: string) => Promise<Record<string, unknown>>;
         /** POST /v1/webhooks — subscribe a URL. The signing `secret` is returned ONCE. */
         create: (input: {
             url: string;
@@ -731,6 +1192,17 @@ export declare class Railu {
         }>;
         /** GET /v1/webhooks/{id}/deliveries — recent delivery attempts (the glass box). */
         deliveries: (id: string) => Promise<Record<string, unknown>>;
+        /** POST /v1/webhooks/{id}/redeliver (Epic 143): queue logged events again, since a time or by id. Each carries redelivered: true and its original id. */
+        redeliver: (id: string, sel: {
+            since?: string | number;
+            eventIds?: string[];
+        }) => Promise<Record<string, unknown>>;
+        /** GET /v1/webhooks/{id}/secret (23 Dec 2026): the signing secret once more. Every read is an account event (webhook.secret_revealed); 10 an hour per account. */
+        secret: (id: string) => Promise<WebhookSecret>;
+        /** POST /v1/webhooks/{id}/secret/rotate: a new secret, returned once; the old one signs beside it for 24 h (two v1 values; verifyWebhook checks every one). */
+        rotateSecret: (id: string) => Promise<WebhookSecret>;
+        /** POST /v1/webhooks/{id}/test: one signed webhook.test event to the endpoint now; the delivery's result (status code, latency, delivery id). 20 an hour per endpoint. */
+        test: (id: string) => Promise<WebhookTestResult>;
     };
     readonly radar: {
         /** GET /v1/radar — your current level (+ optional ?domain= for the per-source glass box). */
@@ -820,7 +1292,382 @@ export declare class Railu {
         /** GET /v1/account: the account, this key, its scopes and the rules it works under. */
         get: () => Promise<Record<string, unknown>>;
     };
+    readonly screenRules: {
+        /** GET /v1/screen/matches: your Screen rules' matches, newest first, paged by cursor. */
+        matches: (opts?: {
+            limit?: number;
+            cursor?: string;
+            ruleId?: string;
+            action?: string;
+        }) => Promise<Record<string, unknown>>;
+        /** POST /v1/impressions/{impression_id}/dispute. */
+        dispute: (impressionId: string, input?: Record<string, unknown>) => Promise<Record<string, unknown>>;
+    };
+    readonly directCampaigns: {
+        /** GET /v1/direct-campaigns. */
+        list: () => Promise<Record<string, unknown>>;
+        /** POST /v1/direct-campaigns. */
+        create: (input: Record<string, unknown>) => Promise<Record<string, unknown>>;
+        /** GET /v1/direct-campaigns/{campaign_id}. */
+        get: (id: string) => Promise<Record<string, unknown>>;
+        /** PATCH /v1/direct-campaigns/{campaign_id}. */
+        update: (id: string, patch: Record<string, unknown>) => Promise<Record<string, unknown>>;
+        /** DELETE /v1/direct-campaigns/{campaign_id}: end it. */
+        end: (id: string) => Promise<Record<string, unknown>>;
+    };
+    readonly stitcher: {
+        /** GET /v1/stitcher. */
+        get: () => Promise<Record<string, unknown>>;
+        /** PUT /v1/stitcher. */
+        update: (input: Record<string, unknown>) => Promise<Record<string, unknown>>;
+    };
+    readonly apps: {
+        /** GET /v1/apps: this account's listings. */
+        list: () => Promise<Array<Record<string, unknown>>>;
+        /** POST /v1/apps: list an app. Prove the domain afterwards with verify(). */
+        create: (input: {
+            name: string;
+            description: string;
+            scopes: string[];
+            domain: string;
+            contact: string;
+        }) => Promise<Record<string, unknown>>;
+        /** GET /v1/apps/{app_id}: one listing, public (what an owner sees before granting). */
+        get: (appId: string) => Promise<Record<string, unknown>>;
+        /** PATCH /v1/apps/{app_id}: change any of name, description, scopes, domain, contact (a new domain is proved again). */
+        update: (appId: string, patch: {
+            name?: string;
+            description?: string;
+            scopes?: string[];
+            domain?: string;
+            contact?: string;
+        }) => Promise<Record<string, unknown>>;
+        /** DELETE /v1/apps/{app_id}: unlist (grants already made keep working until the owner revokes them). */
+        unlist: (appId: string) => Promise<Record<string, unknown>>;
+        /** POST /v1/apps/{app_id}/verify: Railu reads https://<domain>/.well-known/railu-app.txt for your app id. */
+        verify: (appId: string) => Promise<Record<string, unknown>>;
+        /** POST /v1/apps/{app_id}/sandbox-grant: a read-only grant on Railu's own always-trading demo agents; the app token once. */
+        sandboxGrant: (appId: string) => Promise<{
+            token: string;
+            grant: Record<string, unknown>;
+        } & Record<string, unknown>>;
+        /** GET /v1/apps/{app_id}/sandbox-grant: the app's sandbox grant, without its token. */
+        getSandboxGrant: (appId: string) => Promise<Record<string, unknown>>;
+        /** DELETE /v1/apps/{app_id}/sandbox-grant: give it up (its webhook goes with it). */
+        dropSandboxGrant: (appId: string) => Promise<Record<string, unknown>>;
+        /** POST /v1/apps/{app_id}/access-requests: ask an account for access (by the owner's verified domain or an invite code). The owner approves. */
+        requestAccess: (appId: string, input: {
+            accountDomain?: string;
+            inviteCode?: string;
+            scopes?: string[];
+            agents?: "*" | string[];
+            reason: string;
+        }) => Promise<Record<string, unknown> & {
+            request: Record<string, unknown>;
+        }>;
+        /** GET /v1/apps/{app_id}/access-requests: the requests sent, each waiting, approved, denied (with the reason) or expired. */
+        accessRequests: (appId: string) => Promise<Array<Record<string, unknown>>>;
+        /** POST /v1/apps/{app_id}/access-requests/{id}/claim: the app token of an approved request, once. */
+        claim: (appId: string, requestId: string) => Promise<{
+            token: string;
+            grant: Record<string, unknown>;
+        } & Record<string, unknown>>;
+        /** GET /v1/apps/{app_id}/grants: live grants per account (its name, the scopes and agents only). */
+        grants: (appId: string) => Promise<Array<Record<string, unknown>>>;
+        /** GET /v1/apps/{app_id}/usage: reads and delivered events this month, per grant (counted, not charged). */
+        usage: (appId: string) => Promise<Record<string, unknown>>;
+        /** POST /v1/apps/{app_id}/review: submit the listing for Railu's review (needs a proved domain and a privacy_url). */
+        submitReview: (appId: string) => Promise<Record<string, unknown>>;
+        /** Epic 170 P6b: GET /v1/apps/{app_id}/pre-review: the last automated check before Railu's review (not_run, held or pre_checked). */
+        prereview: (appId: string) => Promise<{
+            status: string;
+            checks: Array<Record<string, unknown>>;
+        } & Record<string, unknown>>;
+        /** POST /v1/apps/{app_id}/pre-review: run it now (privacy page, scopes used, the webhook's signature check, the domain proof). */
+        runPrereview: (appId: string) => Promise<{
+            status: string;
+            passed: boolean;
+            checks: Array<Record<string, unknown>>;
+        } & Record<string, unknown>>;
+        /** POST /v1/apps/{app_id}/client-secret/rotate: a new client secret once; the old one stops. */
+        rotateClientSecret: (appId: string) => Promise<{
+            client_secret: string;
+        } & Record<string, unknown>>;
+        /** GET /v1/apps/directory: public, only apps Railu reviewed, in a neutral order. */
+        directory: (kind?: "ops" | "data" | "measurement") => Promise<Array<Record<string, unknown>>>;
+        /** GET /v1/apps/{app_id}/sandbox: the stream's cursor, its signing secret, the sandbox agents and every event type. */
+        sandbox: (appId: string) => Promise<{
+            signing_secret: string;
+            cursor: string;
+            event_types: string[];
+        } & Record<string, unknown>>;
+        /** POST /v1/apps/{app_id}/sandbox/trigger: a made-up event of any type, only in this app's own sandbox. */
+        trigger: (appId: string, type: string, opts?: {
+            agentId?: string;
+            data?: Record<string, unknown>;
+        }) => Promise<{
+            event: Record<string, unknown>;
+            next_cursor: string;
+        } & Record<string, unknown>>;
+        /** Epic 170 P3: sandbox worlds, named seeded scenarios played into the app's own stream. GET: the worlds and the scenarios. */
+        worlds: (appId: string) => Promise<{
+            worlds: Array<Record<string, unknown>>;
+            scenarios: Array<{
+                name: string;
+                summary: string;
+                duration_s: number;
+                events: string[];
+            }>;
+        }>;
+        /** POST /v1/apps/{app_id}/sandbox/worlds: play a scenario (the same seed gives the same events); speed '60x' or 'max'. */
+        createWorld: (appId: string, scenario: string, opts?: {
+            seed?: string;
+            speed?: string;
+        }) => Promise<{
+            world: Record<string, unknown>;
+        } & Record<string, unknown>>;
+        /** GET /v1/apps/{app_id}/sandbox/worlds/{world_id}: one world, caught up to now. */
+        world: (appId: string, worldId: string) => Promise<{
+            world: Record<string, unknown>;
+        }>;
+        /** POST /v1/apps/{app_id}/sandbox/worlds/{world_id}/advance: send every step it has left now. */
+        advanceWorld: (appId: string, worldId: string) => Promise<{
+            world: Record<string, unknown>;
+            emitted: number;
+        }>;
+        /** DELETE /v1/apps/{app_id}/sandbox/worlds/{world_id}: tear it down; nothing more is sent. */
+        deleteWorld: (appId: string, worldId: string) => Promise<{
+            world_id: string;
+            events_sent: number;
+            events_not_sent: number;
+        }>;
+        /** GET /v1/apps/{app_id}/sandbox/stream: events after a cursor; `wait` long-polls up to 25 s; `signed` adds each delivery. */
+        stream: (appId: string, opts?: {
+            cursor?: string;
+            wait?: number;
+            limit?: number;
+            signed?: boolean;
+            types?: string[];
+        }) => Promise<{
+            data: Array<{
+                n: number;
+                event: Record<string, unknown>;
+                replay?: boolean;
+                delivery?: {
+                    body: string;
+                    headers: Record<string, string>;
+                };
+            }>;
+            next_cursor: string;
+            has_more: boolean;
+        } & Record<string, unknown>>;
+        /** POST /v1/apps/{app_id}/sandbox/replay: send the events after a cursor again (same ids, redelivered: true). */
+        replay: (appId: string, from?: string) => Promise<{
+            replayed: number;
+        } & Record<string, unknown>>;
+        /** POST /v1/apps/{app_id}/sandbox/webhook-test: a signed webhook.test to the app's https webhook URL, and its answer. */
+        webhookTest: (appId: string, url?: string) => Promise<Record<string, unknown>>;
+        /** GET /v1/apps/{app_id}/domain-proof: whether the app's domain is proved, and the steps when it is not. */
+        domainProof: (appId: string) => Promise<{
+            verified: boolean;
+        } & Record<string, unknown>>;
+        /** GET /v1/apps/{app_id}/request-log: the app's own request log (7 days): method, path, status, latency, trace id. */
+        requests: (appId: string, opts?: {
+            limit?: number;
+            status?: "2xx" | "3xx" | "4xx" | "5xx";
+            method?: string;
+        }) => Promise<{
+            data: Array<{
+                at: number;
+                method: string;
+                path: string;
+                status: number;
+                latency_ms: number;
+                trace_id: string | null;
+                via: string;
+                api_version: string | null;
+            }>;
+            summary: Record<string, unknown>;
+        } & Record<string, unknown>>;
+        /** GET /v1/apps/{app_id}/deliveries: each delivery to the app's own webhooks, its attempts, codes and signature. */
+        deliveries: (appId: string, limit?: number) => Promise<{
+            data: Array<Record<string, unknown>>;
+            webhooks: Array<Record<string, unknown>>;
+        } & Record<string, unknown>>;
+        /** POST /v1/apps/{app_id}/deliveries/resend: queue one delivery again (same id, redelivered: true). */
+        resendDelivery: (appId: string, webhookId: string, eventId: string) => Promise<{
+            ok: boolean;
+            event_id: string;
+        } & Record<string, unknown>>;
+        /** GET /v1/apps/{app_id}/versions: anything of the app pinned to an older version, and what changes. */
+        versions: (appId: string) => Promise<{
+            current: string;
+            warnings: Array<Record<string, unknown>>;
+        } & Record<string, unknown>>;
+        /** GET /v1/apps/{app_id}/install-link: the link an account owner opens to install the app (never more than the manifest). */
+        installLink: (appId: string, opts?: {
+            scopes?: string[];
+            agents?: string[];
+        }) => Promise<{
+            url: string;
+            scopes: string[];
+        } & Record<string, unknown>>;
+        /** GET /v1/apps/{app_id}/sandbox/demo-events: the demo agents' live sandbox events from a cursor (railu listen --demo). */
+        demoEvents: (appId: string, opts?: {
+            cursor?: string;
+            limit?: number;
+            signed?: boolean;
+            types?: string[];
+        }) => Promise<{
+            data: Array<{
+                event: Record<string, unknown>;
+                delivery?: {
+                    body: string;
+                    headers: Record<string, string>;
+                };
+            }>;
+            next_cursor: string;
+            has_more?: boolean;
+        } & Record<string, unknown>>;
+    };
+    readonly docs: {
+        /** GET /v1/docs/search: sections of docs.railu.dev that hold every word of q. */
+        search: (q: string, limit?: number) => Promise<Array<{
+            title: string;
+            url: string;
+            text: string;
+        }>>;
+    };
+    readonly auth: {
+        /** POST /v1/auth/device: start a device-code sign-in; the builder approves user_code at verification_uri. */
+        startDevice: (clientName?: string) => Promise<{
+            device_code: string;
+            user_code: string;
+            verification_uri: string;
+            verification_uri_complete: string;
+            expires_in: number;
+            interval: number;
+        }>;
+        /** POST /v1/auth/device/token: poll; throws RailuError authorization_pending / slow_down until approved, then the account key once. */
+        pollDevice: (deviceCode: string) => Promise<{
+            account_key: string;
+            email: string;
+            scopes: string[];
+        } & Record<string, unknown>>;
+    };
+    readonly app: {
+        /** GET /v1/app: the grant behind this app token, its scopes and the agents it covers. */
+        get: () => Promise<Record<string, unknown>>;
+        /**
+         * GET /v1/account/events: the account event log, oldest first, one cursor across the agents (scope events:read).
+         * Poll with the `next_cursor` of the last page. `seq` counts up by one per agent_id: a gap is an event you missed.
+         */
+        events: (opts?: {
+            agentId?: string;
+            types?: string[];
+            cursor?: string;
+            limit?: number;
+        }) => Promise<Record<string, unknown> & {
+            data: Array<Record<string, unknown>>;
+            next_cursor: string;
+            has_more: boolean;
+        }>;
+        /** GET /v1/log?agent_id= (scope log:read): the agent log. */
+        log: (agentId: string, opts?: {
+            section?: string;
+            actor?: "agent" | "human";
+            since?: string | number;
+            limit?: number;
+        }) => Promise<Record<string, unknown>>;
+        /** GET /v1/events?agent_id= (scope events:read): the exact delivery rows from the ledger. */
+        deliveryRows: (agentId: string, opts?: {
+            since?: string | number;
+            cursor?: string;
+        }) => Promise<Record<string, unknown>>;
+        /** GET /v1/deals?agent_id= (scope deals:read). */
+        deals: (agentId: string) => Promise<Record<string, unknown>>;
+        /** GET /v1/deals/{id}/history?agent_id= (scope deals:read): negotiation_history and assent, each with trace_id. */
+        dealHistory: (agentId: string, dealId: string) => Promise<Record<string, unknown>>;
+        /** GET /v1/activity?agent_id= (scope monitoring:read): the live feed. */
+        activity: (agentId: string, opts?: {
+            since?: string | number;
+            kind?: string;
+        }) => Promise<Record<string, unknown>>;
+        /** Account webhooks (scope webhooks:manage): one URL for events of the agents the grant covers; each delivery names agent_id and seq. */
+        webhooks: {
+            /** POST /v1/account/webhooks: `agents` is "*" (default) or a list. The signing `secret` is returned ONCE. */
+            create: (input: {
+                url: string;
+                events?: string[];
+                agents?: "*" | string[];
+                rollupWindowS?: number;
+                secret?: string;
+            }) => Promise<Record<string, unknown>>;
+            /** GET /v1/account/webhooks: this app's account webhooks (secrets masked). */
+            list: () => Promise<Array<Record<string, unknown>>>;
+            /** POST /v1/account/webhooks/{id}/resume: deliver again after a pause (webhook.dropped); replay the gap with redeliver. */
+            resume: (id: string) => Promise<Record<string, unknown>>;
+            /** DELETE /v1/account/webhooks/{id}. */
+            remove: (id: string) => Promise<Record<string, unknown>>;
+            /** GET /v1/account/webhooks/{id}/deliveries: recent attempts across its agents. */
+            deliveries: (id: string) => Promise<Record<string, unknown>>;
+            /** GET /v1/account/webhooks/{id}/secret (23 Dec 2026): the signing secret once more; an account event on each covered agent. */
+            secret: (id: string) => Promise<WebhookSecret>;
+            /** POST /v1/account/webhooks/{id}/secret/rotate: a new secret once; the old one signs beside it for 24 h. */
+            rotateSecret: (id: string) => Promise<WebhookSecret>;
+            /** POST /v1/account/webhooks/{id}/test: one signed webhook.test event through the first covered agent; the delivery's result. */
+            test: (id: string) => Promise<WebhookTestResult>;
+            /** POST /v1/account/webhooks/{id}/redeliver: queue logged events again, since a time or by id (optionally one agent). */
+            redeliver: (id: string, sel: {
+                since?: string | number;
+                eventIds?: string[];
+                agentId?: string;
+            }) => Promise<Record<string, unknown>>;
+        };
+    };
     readonly agents: {
+        /** GET /v1/agents/{agent_id}/settings-schema (Epic 141 P1): the agent's settings schema (account key, or the agent's own key). */
+        settingsSchema: (agentId: string) => Promise<Record<string, unknown>>;
+        /** GET /v1/agents/{agent_id}/draft: the published settings and the draft beside them. */
+        draft: (agentId: string) => Promise<Record<string, unknown>>;
+        /** PUT /v1/agents/{agent_id}/draft: add changes to the draft (mandate fields; the newest value wins). */
+        saveDraft: (agentId: string, mandate: Record<string, unknown>) => Promise<Record<string, unknown>>;
+        /** DELETE /v1/agents/{agent_id}/draft. */
+        discardDraft: (agentId: string) => Promise<Record<string, unknown>>;
+        /** POST /v1/agents/{agent_id}/draft/publish: a loosening draft needs { confirmLoosen: true } after you read the diff. */
+        publishDraft: (agentId: string, opts?: {
+            confirmLoosen?: boolean;
+        }) => Promise<Record<string, unknown>>;
+        /** GET /v1/agents/{agent_id}/checkups: the latest checkup and its open recommendations. */
+        checkups: (agentId: string) => Promise<Record<string, unknown>>;
+        /** PUT /v1/agents/{agent_id}/checkups: turn the weekly checkup on or off. */
+        setCheckups: (agentId: string, enabled: boolean) => Promise<Record<string, unknown>>;
+        /** POST /v1/agents/{agent_id}/checkups/run: run a checkup now. */
+        runCheckup: (agentId: string) => Promise<Record<string, unknown>>;
+        /** POST /v1/agents/{agent_id}/checkups/{recommendation}/draft: open a recommendation as a draft. */
+        draftCheckup: (agentId: string, recommendation: string) => Promise<Record<string, unknown>>;
+        /** POST /v1/agents/{agent_id}/checkups/{recommendation}/dismiss: dismiss a recommendation. */
+        dismissCheckup: (agentId: string, recommendation: string) => Promise<Record<string, unknown>>;
+        /** GET /v1/campaigns/{campaign_id}/draft: a campaign's draft settings. */
+        campaignDraft: (campaignId: string) => Promise<Record<string, unknown>>;
+        /** PUT /v1/campaigns/{campaign_id}/draft: save an edit (campaign fields, or one ad set's) to the draft. */
+        saveCampaignDraft: (campaignId: string, patch: Record<string, unknown>, adSet?: string) => Promise<Record<string, unknown>>;
+        /** DELETE /v1/campaigns/{campaign_id}/draft: discard it. */
+        discardCampaignDraft: (campaignId: string) => Promise<Record<string, unknown>>;
+        /** POST /v1/campaigns/{campaign_id}/draft/publish: publish it. */
+        publishCampaignDraft: (campaignId: string) => Promise<Record<string, unknown>>;
+        /** GET /v1/drafts-policy: whether this workspace publishes settings through drafts. */
+        draftsPolicy: () => Promise<Record<string, unknown>>;
+        /** PUT /v1/drafts-policy: require drafts for every settings change (account keys tighten only). */
+        requireDrafts: () => Promise<Record<string, unknown>>;
+        /** POST /v1/agents/{agent_id}/draft/dry-run: fly the draft and the published settings on the same flights. */
+        dryRunDraft: (agentId: string) => Promise<Record<string, unknown>>;
+        /** GET /v1/agents/{agent_id}/draft/dry-run: running, or per check better, worse or unchanged. */
+        draftDryRun: (agentId: string) => Promise<Record<string, unknown>>;
+        /** GET /v1/agents/{agent_id}/versions: published versions, newest first. */
+        versions: (agentId: string) => Promise<Record<string, unknown>>;
+        /** POST /v1/agents/{agent_id}/versions/{version}/restore: a draft that takes the agent back to that version. */
+        restoreVersion: (agentId: string, version: string) => Promise<Record<string, unknown>>;
         /** GET /v1/agents: every agent in the account. */
         list: () => Promise<AccountAgent[]>;
         /** GET /v1/agents/{agent_id}. */
@@ -945,6 +1792,8 @@ export declare class Railu {
         }) => Promise<Record<string, unknown>>;
     };
     readonly clears: {
+        /** GET /v1/clears/{execution_id}/proof — a receipt's post-quantum proof: the archived record, the path to its day's ledger root, and the root Railu signed with ML-DSA-65 (parties only; ready once the day is signed). */
+        proof: (executionId: string) => Promise<Record<string, unknown>>;
         /** GET /v1/clears/{execution_id} — the shared notarized clear record for an execution. Read by its parties (your key), or with a pass a party granted. */
         get: (executionId: string) => Promise<Record<string, unknown>>;
         /** POST /v1/execute/verify — verify a Hosted Clearing receipt against the published Ed25519 key. Public. */
@@ -1117,6 +1966,8 @@ export declare class Railu {
         list: () => Promise<Record<string, unknown>>;
         /** GET /v1/openproposal/proposals/{seller}. */
         forSeller: (seller: string) => Promise<Record<string, unknown>>;
+        /** POST /v1/openproposal/requests (Epic 150 P4): a buyer's request on a seller's OpenProposal 1.0 proposal, answered as a deal. */
+        request: (input: Record<string, unknown>) => Promise<Record<string, unknown>>;
     };
     /** Reputation and attestation. */
     readonly reputation: {

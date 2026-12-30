@@ -1,0 +1,15 @@
+{
+  "name": "create-railu-app",
+  "version": "0.1.1",
+  "description": "Start a Railu app from a starter (Pace Watch, a Slack or Teams alert, a reconciliation export to CSV), with AGENTS.md and CLAUDE.md that teach a coding agent Railu's rules, and tests that run against railu listen and railu trigger.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": { "create-railu-app": "index.mjs" },
+  "files": ["index.mjs", "scaffold.mjs", "rules.json", "templates", "shared", "README.md", "LICENSE"],
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test test/*.test.mjs" },
+  "publishConfig": { "access": "public" },
+  "homepage": "https://docs.railu.dev/build-from-your-terminal/",
+  "repository": { "type": "git", "url": "https://github.com/railu-ai/sdk.git", "directory": "create-railu-app" },
+  "keywords": ["railu", "create-app", "starter", "webhooks", "mcp", "advertising", "agents"]
+}

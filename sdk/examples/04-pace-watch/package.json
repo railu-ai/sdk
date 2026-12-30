@@ -1,0 +1,8 @@
+{
+  "name": "railu-pace-watch",
+  "private": true,
+  "description": "An open sample ops app on Railu, made by Railu as an example: pace, declined deals and failing webhooks.",
+  "type": "module",
+  "scripts": { "start": "node pace-watch.mjs" },
+  "dependencies": { "@railu/sdk": "https://build.railu.dev/kits/railu-sdk.tgz" }
+}

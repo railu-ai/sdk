@@ -19,9 +19,16 @@ export interface ReceiptVerification {
   kid?: string;
   reason?: string;
   note?: string;
+  /** Epic 155: whether Railu's post-quantum signature (ML-DSA-65) was present and verified. */
+  post_quantum?: boolean;
+  pq?: PqCheck;
 }
 
-export interface Jwk { kty: string; crv: string; x: string; kid?: string; alg?: string; use?: string }
+/** The ML-DSA-65 half of a signature: verified true or false, or null when this runtime could not check it. */
+export interface PqCheck { verified: boolean | null; alg: 'ML-DSA-65'; kid?: string; reason?: string; note?: string }
+
+/** Ed25519 keys are OKP (crv, x); ML-DSA-65 keys are AKP (alg, pub), the JOSE key type from the IETF draft. */
+export interface Jwk { kty: string; crv?: string; x?: string; pub?: string; kid?: string; alg?: string; use?: string; status?: string }
 export interface Jwks { keys: Jwk[] }
 
 export interface VerifyReceiptOptions {
@@ -33,6 +40,42 @@ export interface VerifyReceiptOptions {
   fetchImpl?: typeof fetch;
   /** Override the clock (testing). Defaults to Date.now(). */
   now?: number;
+  /**
+   * Epic 155: an ML-DSA-65 verify function for runtimes whose WebCrypto has none (Node <= 22, most browsers today), e.g.
+   * `(sig, msg, pub) => ml_dsa65.verify(sig, msg, pub)` from @noble/post-quantum. Without one, the post-quantum half
+   * reads `verified: null` and the verdict rests on Ed25519.
+   */
+  mlDsa?: (signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array) => boolean | Promise<boolean>;
+  /** Check only the post-quantum half (what still holds once Ed25519 can be forged). */
+  only?: 'ml-dsa-65';
+  /** Count a signature as verified only when its post-quantum half verified too. */
+  requirePostQuantum?: boolean;
+}
+
+// Epic 155: the ML-DSA-65 half, checked with the runtime's WebCrypto where it has ML-DSA, else opts.mlDsa.
+async function checkPq(pq: any, jwks: Jwks, msg: Uint8Array, opts: VerifyReceiptOptions): Promise<PqCheck> {
+  if (!pq || typeof pq !== 'object' || pq.alg !== 'ML-DSA-65' || !pq.sig) return { verified: false, alg: 'ML-DSA-65', reason: 'no_pq_signature' };
+  const jwk = (jwks.keys || []).find((k) => k.kid === pq.kid && k.kty === 'AKP' && k.alg === 'ML-DSA-65' && !!k.pub);
+  if (!jwk) return { verified: false, alg: 'ML-DSA-65', kid: pq.kid, reason: 'unknown_kid' };
+  const pub = b64uDecode(String(jwk.pub)), sig = b64uDecode(String(pq.sig));
+  const subtle = globalThis.crypto && globalThis.crypto.subtle;
+  let key: CryptoKey | null = null;
+  if (subtle) { try { key = await subtle.importKey('raw-public' as any, pub as unknown as BufferSource, 'ML-DSA-65' as any, false, ['verify']); } catch { key = null; } }
+  try {
+    if (key) return { verified: !!(await subtle.verify('ML-DSA-65' as any, key, sig as unknown as BufferSource, msg as unknown as BufferSource)), alg: 'ML-DSA-65', kid: pq.kid };
+    if (opts.mlDsa) return { verified: !!(await opts.mlDsa(sig, msg, pub)), alg: 'ML-DSA-65', kid: pq.kid };
+  } catch { return { verified: false, alg: 'ML-DSA-65', kid: pq.kid, reason: 'verify_error' }; }
+  return { verified: null, alg: 'ML-DSA-65', kid: pq.kid, reason: 'no_ml_dsa', note: 'this runtime cannot check ML-DSA-65: pass opts.mlDsa (e.g. from @noble/post-quantum) or ask Railu to verify' };
+}
+
+// Epic 155: how the two halves combine. Ed25519 must hold (unless only the post-quantum half is asked for); a present
+// post-quantum half that fails makes the whole signature fail; one this runtime cannot check does not, unless required.
+function combine(edOk: boolean, pq: PqCheck | null, opts: VerifyReceiptOptions): { ok: boolean; reason?: string } {
+  if (opts.only === 'ml-dsa-65') return pq && pq.verified === true ? { ok: true } : { ok: false, reason: pq ? (pq.reason || 'bad_pq_signature') : 'no_pq_signature' };
+  if (!edOk) return { ok: false, reason: 'bad_signature' };
+  if (pq && pq.verified === false) return { ok: false, reason: 'pq_signature_invalid' };
+  if (opts.requirePostQuantum && !(pq && pq.verified === true)) return { ok: false, reason: pq ? (pq.reason || 'pq_unchecked') : 'no_pq_signature' };
+  return { ok: true };
 }
 
 // Canonical JSON — MUST byte-match the server (src/index.js canonicalJson): sort object keys, JSON.stringify primitives.
@@ -86,8 +129,9 @@ export async function verifyReceipt(receipt: any, opts: VerifyReceiptOptions = {
     }
   }
 
+  const only = opts.only === 'ml-dsa-65';
   const jwk = (jwks.keys || []).find((k) => k.kid === sig.kid && k.kty === 'OKP' && k.crv === 'Ed25519');
-  if (!jwk) return { ...base, alg: 'Ed25519', kid: sig.kid, reason: 'unknown_kid', note: 'the receipt was signed by a key not in this exchange’s JWKS' };
+  if (!jwk && !only) return { ...base, alg: 'Ed25519', kid: sig.kid, reason: 'unknown_kid', note: 'the receipt was signed by a key not in this exchange’s JWKS' };
 
   const rest = signedPart(receipt); // envelope fields added AFTER signing (the shared list), not in the signed base
   const now = opts.now ?? Date.now();
@@ -96,18 +140,27 @@ export async function verifyReceipt(receipt: any, opts: VerifyReceiptOptions = {
   const subtle = globalThis.crypto && globalThis.crypto.subtle;
   if (!subtle) return { ...base, alg: 'Ed25519', kid: sig.kid, reason: 'no_webcrypto', note: 'WebCrypto with Ed25519 is unavailable in this runtime (need Node >= 20 or a modern browser)' };
   try {
-    const key = await subtle.importKey('jwk', { kty: jwk.kty, crv: jwk.crv, x: jwk.x }, { name: 'Ed25519' }, false, ['verify']);
-    const sigBytes = b64uDecode(String(sig.sig)) as unknown as BufferSource;
-    const msgBytes = new TextEncoder().encode(canonicalJson(rest)) as unknown as BufferSource;
-    const ok = await subtle.verify({ name: 'Ed25519' }, key, sigBytes, msgBytes);
+    const msgBytes = new TextEncoder().encode(canonicalJson(rest));
+    let edOk = false;
+    if (jwk && !only) {
+      const key = await subtle.importKey('jwk', { kty: jwk.kty, crv: jwk.crv, x: jwk.x }, { name: 'Ed25519' }, false, ['verify']);
+      edOk = await subtle.verify({ name: 'Ed25519' }, key, b64uDecode(String(sig.sig)) as unknown as BufferSource, msgBytes as unknown as BufferSource);
+    }
+    const pq = sig.pq || only ? await checkPq(sig.pq, jwks, msgBytes, opts) : null;
+    const c = combine(edOk, pq, opts);
+    const ok = c.ok;
     return {
-      verified: !!ok,
-      fresh: !!ok && !expired,
+      verified: ok,
+      fresh: ok && !expired,
       expired,
-      alg: 'Ed25519',
-      kid: sig.kid,
+      alg: only ? 'ML-DSA-65' : 'Ed25519',
+      kid: only ? (sig.pq && sig.pq.kid) : sig.kid,
+      post_quantum: !!(pq && pq.verified === true),
+      ...(pq ? { pq } : {}),
+      ...(ok ? {} : { reason: c.reason }),
       note: ok
         ? (expired ? 'signature valid, but the receipt is past its freshness window — treat as historical, not a new clear' : 'signature valid — an authentic, untampered Railu receipt')
+        : c.reason === 'pq_signature_invalid' ? 'the post-quantum signature does not match — the receipt was changed or its signature was tampered with'
         : 'signature does not match — the receipt was tampered with or signed by a different key',
     };
   } catch {
@@ -116,7 +169,7 @@ export async function verifyReceipt(receipt: any, opts: VerifyReceiptOptions = {
 }
 
 // ---- Epic 136 P2: one impression's place in its buy's signed ledger, checked without Railu ----
-export interface ImpressionProofVerification { verified: boolean; leaf_ok: boolean; path_ok: boolean; signature_ok: boolean; kid?: string; reason?: string }
+export interface ImpressionProofVerification { verified: boolean; leaf_ok: boolean; path_ok: boolean; signature_ok: boolean; kid?: string; reason?: string; post_quantum?: boolean; pq?: PqCheck }
 
 async function sha256Hex(text: string): Promise<string> {
   const d = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text) as unknown as BufferSource);
@@ -146,13 +199,71 @@ export async function verifyImpressionProof(proof: any, opts: VerifyReceiptOptio
   const path_ok = h === head.root;
   if (sig.alg !== 'Ed25519') return no('not_independently_verifiable', { leaf_ok, path_ok });
   const jwks = await loadJwks(opts); if (!jwks) return no('jwks_unavailable', { leaf_ok, path_ok });
+  const only = opts.only === 'ml-dsa-65';
   const jwk = (jwks.keys || []).find((k) => k.kid === sig.kid && k.kty === 'OKP' && k.crv === 'Ed25519');
-  if (!jwk) return no('unknown_kid', { leaf_ok, path_ok, kid: sig.kid });
-  let signature_ok = false;
-  try {
-    const key = await globalThis.crypto.subtle.importKey('jwk', { kty: jwk.kty, crv: jwk.crv, x: jwk.x }, { name: 'Ed25519' }, false, ['verify']);
-    signature_ok = await globalThis.crypto.subtle.verify({ name: 'Ed25519' }, key, b64uDecode(String(sig.sig)) as unknown as BufferSource, new TextEncoder().encode(canonicalJson(head)) as unknown as BufferSource);
-  } catch { signature_ok = false; }
+  if (!jwk && !only) return no('unknown_kid', { leaf_ok, path_ok, kid: sig.kid });
+  const msg = new TextEncoder().encode(canonicalJson(head));
+  let edOk = false;
+  if (jwk && !only) {
+    try {
+      const key = await globalThis.crypto.subtle.importKey('jwk', { kty: jwk.kty, crv: jwk.crv, x: jwk.x }, { name: 'Ed25519' }, false, ['verify']);
+      edOk = await globalThis.crypto.subtle.verify({ name: 'Ed25519' }, key, b64uDecode(String(sig.sig)) as unknown as BufferSource, msg as unknown as BufferSource);
+    } catch { edOk = false; }
+  }
+  const pq = sig.pq || only ? await checkPq(sig.pq, jwks, msg, opts) : null; // Epic 155: segments carry the ML-DSA-65 half
+  const c = combine(edOk, pq, opts);
+  const signature_ok = c.ok;
   const verified = leaf_ok && path_ok && signature_ok;
-  return { verified, leaf_ok, path_ok, signature_ok, kid: sig.kid, ...(verified ? {} : { reason: !leaf_ok ? 'leaf_mismatch' : !path_ok ? 'path_mismatch' : 'bad_signature' }) };
+  return { verified, leaf_ok, path_ok, signature_ok, kid: sig.kid, post_quantum: !!(pq && pq.verified === true), ...(pq ? { pq } : {}), ...(verified ? {} : { reason: !leaf_ok ? 'leaf_mismatch' : !path_ok ? 'path_mismatch' : (c.reason || 'bad_signature') }) };
+}
+
+// ---- Epic 148 P1: a deal's signed record, checked without Railu ----
+export interface DealRecordVerification { valid: boolean; deal_id?: string; version?: number; hash?: string; kid?: string; reason?: string; issues?: string[]; note?: string; post_quantum?: boolean; pq?: PqCheck }
+
+async function sha256B64u(text: string): Promise<string> {
+  const d = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text) as unknown as BufferSource));
+  let bin = ''; for (const b of d) bin += String.fromCharCode(b);
+  return 'sha256:' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/**
+ * Check a record from `GET /v1/deals/{id}/record`: its shape, then Railu's Ed25519 signature over the record's canonical
+ * JSON with a key in the exchange's JWKS (current or retired). Returns the record's hash: the value trades bought under
+ * this version carry (`deal_record.hash`). Pass `opts.jwks` to check fully offline.
+ */
+export async function verifyDealRecord(input: { record?: any; signature?: any } | any, opts: VerifyReceiptOptions = {}): Promise<DealRecordVerification> {
+  const record = input && input.record ? input.record : input;
+  const signature = input && input.signature ? input.signature : null;
+  const issues: string[] = [];
+  if (!record || typeof record !== 'object') return { valid: false, reason: 'bad_shape', issues: ['not_a_record'] };
+  if (record.schema !== 'railu.deal-record/1') issues.push('unknown_schema');
+  if (!record.deal_id) issues.push('no_deal_id');
+  if (!(Number(record.version) >= 1)) issues.push('no_version');
+  if (Number(record.version) > 1 && !record.prev) issues.push('version_without_prev');
+  if (!record.seller || !record.buyer) issues.push('no_parties');
+  if (record.issuer !== 'railu') issues.push('unknown_issuer');
+  if (issues.length) return { valid: false, reason: 'bad_shape', issues };
+  if (!signature || typeof signature !== 'object' || signature.alg !== 'Ed25519') return { valid: false, reason: 'no_ed25519_signature' };
+  const subtle = globalThis.crypto && globalThis.crypto.subtle;
+  if (!subtle) return { valid: false, reason: 'no_webcrypto', note: 'WebCrypto with Ed25519 is unavailable in this runtime' };
+  const jwks = await loadJwks(opts);
+  if (!jwks) return { valid: false, reason: 'jwks_fetch_failed', note: 'pass opts.jwks to verify fully offline' };
+  const only = opts.only === 'ml-dsa-65';
+  const jwk = (jwks.keys || []).find((k) => k.kid === signature.kid && k.kty === 'OKP' && k.crv === 'Ed25519');
+  if (!jwk && !only) return { valid: false, reason: 'unknown_kid', kid: signature.kid };
+  try {
+    const text = canonicalJson(record), msg = new TextEncoder().encode(text);
+    let edOk = false;
+    if (jwk && !only) {
+      const key = await subtle.importKey('jwk', { kty: jwk.kty, crv: jwk.crv, x: jwk.x }, { name: 'Ed25519' }, false, ['verify']);
+      edOk = await subtle.verify({ name: 'Ed25519' }, key, b64uDecode(String(signature.sig)) as unknown as BufferSource, msg as unknown as BufferSource);
+    }
+    const pq = signature.pq || only ? await checkPq(signature.pq, jwks, msg, opts) : null; // Epic 155: deal records carry the ML-DSA-65 half
+    const c = combine(edOk, pq, opts);
+    const pqOut = { post_quantum: !!(pq && pq.verified === true), ...(pq ? { pq } : {}) };
+    if (!c.ok) return { valid: false, reason: c.reason, kid: signature.kid, ...pqOut, note: c.reason === 'bad_signature' ? 'the record was changed after Railu signed it, or the signature is not Railu’s' : undefined };
+    return { valid: true, deal_id: String(record.deal_id), version: Number(record.version), hash: await sha256B64u(text), kid: signature.kid, ...pqOut };
+  } catch {
+    return { valid: false, reason: 'verify_error', kid: signature.kid };
+  }
 }

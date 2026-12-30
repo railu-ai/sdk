@@ -9,6 +9,7 @@ retried). Standard library only. Run after a contract change:  python3 scripts/g
 from __future__ import annotations
 
 import json
+import sys
 import keyword
 import re
 from pathlib import Path
@@ -113,7 +114,13 @@ def hand_ops() -> dict:
 
 
 def main() -> None:
-    OUT.write_text(render(json.loads(CONTRACT.read_text(encoding="utf-8")), hand_ops(), reserved_names()), encoding="utf-8")
+    text = render(json.loads(CONTRACT.read_text(encoding="utf-8")), hand_ops(), reserved_names())
+    # Epic 154 P2: --check compares and never writes (the release gate); exit 1 when the SDK lags the contract
+    if "--check" in sys.argv[1:]:
+        if OUT.read_text(encoding="utf-8") != text:
+            print(f"{OUT.relative_to(ROOT)} is stale: run python3 scripts/gen_ops.py"); sys.exit(1)
+        print(f"{OUT.relative_to(ROOT)} matches the contract"); return
+    OUT.write_text(text, encoding="utf-8")
     print(f"wrote {OUT.relative_to(ROOT)}")
 
 

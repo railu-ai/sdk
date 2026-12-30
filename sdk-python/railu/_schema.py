@@ -41,6 +41,7 @@ class Product(TypedDict, total=False):
 
 class MediaBuy(TypedDict, total=False):
     media_buy_id: str
+    payment_terms: dict
     status: str
     mode: str
     product_ids: list[str]
@@ -116,6 +117,8 @@ class Error(TypedDict, total=False):
     required_scope: str
     hint: str
     details: dict
+    retryable: bool
+    docs_url: str
 
 
 class InventoryProduct(TypedDict, total=False):
@@ -130,10 +133,14 @@ class InventoryProduct(TypedDict, total=False):
     capacity_daily: float
     public: bool
     property_id: str
+    audio_feed: int
+    accepts_shortfall_credit: bool
     publisher_domain: str
     owner: str
     passport: dict
     passport_status: dict
+    delivery_type: str
+    is_fixed_price: bool
 
 
 class ImportResult(TypedDict, total=False):
@@ -152,6 +159,7 @@ class Property(TypedDict, total=False):
     bundle: str
     tags: list[str]
     supported_channels: list[str]
+    child_audience: str
 
 
 class Seller(TypedDict, total=False):
@@ -161,6 +169,7 @@ class Seller(TypedDict, total=False):
     display_name: str
     domain: str
     publisher_domain: str
+    legal_name: str
     properties: list[Property]
     default_segments: list[str]
     default_signals: list[str]
@@ -180,3 +189,1099 @@ class SellerSummary(TypedDict, total=False):
     verified_properties: int
     key_verified: bool
     accepts_research: bool
+
+
+class WebhookEnvelope(TypedDict, total=False):
+    id: str
+    type: str
+    created: int
+    agent_id: str
+    seq: Optional[int]
+    api_version: str
+    trace_id: Optional[str]
+    caused_by: Optional[dict]
+    redelivered: bool
+    data: dict
+
+
+class AppListing(TypedDict, total=False):
+    app_id: str
+    name: str
+    description: str
+    scopes: list[dict]
+    domain: str
+    domain_verified: bool
+    domain_proof: Optional[str]
+    contact: str
+    status: str
+    listed_at: Optional[str]
+    note: str
+    kind: str
+    privacy_url: Optional[str]
+    webhook_url: Optional[str]
+    directory: bool
+    trust_tier: str
+    review: dict
+    suspended: dict
+    railu_example: bool
+    client_secret: str
+
+
+class SandboxGrant(TypedDict, total=False):
+    id: str
+    sandbox: bool
+    scopes: list[str]
+    agents: list[dict]
+    last4: str
+    created_at: str
+    expires_at: str
+
+
+class AccessRequest(TypedDict, total=False):
+    id: str
+    app_id: str
+    account: dict
+    via: str
+    scopes: list[str]
+    agents: list[str]
+    reason: str
+    state: str
+    created_at: str
+    expires_at: str
+    decided_at: Optional[str]
+    deny_reason: Optional[str]
+    approved_scopes: list[str]
+    approved_agents: list[str]
+    claimed: bool
+    claim: str
+
+
+class AppUsage(TypedDict, total=False):
+    month: str
+    total: dict
+    grants: list[dict]
+    sandbox: Optional[dict]
+    charged: bool
+    note: str
+
+
+class MediaBuyConfirmedImpressionData(TypedDict, total=False):
+    fee_usd: Any
+    impression_id: Any
+    media_buy_id: Any
+    price_usd: Any
+    signal: Any
+    account: Any
+
+class MediaBuyConfirmedImpressionEvent(WebhookEnvelope, total=False):
+    """media_buy.confirmed_impression: One event per confirmed impression; use media_buy.confirmed_impressions"""
+    data: MediaBuyConfirmedImpressionData  # type: ignore[misc]
+
+
+class MediaBuyConfirmedImpressionsData(TypedDict, total=False):
+    count: Any
+    impression_ids: Any
+    media_buy_id: Any
+    price_micros_total: Any
+    truncated: Any
+    window_end: Any
+    window_s: Any
+    window_start: Any
+    account: Any
+
+class MediaBuyConfirmedImpressionsEvent(WebhookEnvelope, total=False):
+    """media_buy.confirmed_impressions: The confirmed impressions on one buy in one window (count, ids, total price) (buyer)"""
+    data: MediaBuyConfirmedImpressionsData  # type: ignore[misc]
+
+
+class MediaBuyCompletedData(TypedDict, total=False):
+    impressions: Any
+    media_buy_id: Any
+    reason: Any
+    spend_usd: Any
+    account: Any
+
+class MediaBuyCompletedEvent(WebhookEnvelope, total=False):
+    """media_buy.completed: The buy finished (budget spent or flight ended) (buyer)"""
+    data: MediaBuyCompletedData  # type: ignore[misc]
+
+
+class MediaBuyBudgetExhaustedData(TypedDict, total=False):
+    impression_id: Any
+    media_buy_id: Any
+    account: Any
+
+class MediaBuyBudgetExhaustedEvent(WebhookEnvelope, total=False):
+    """media_buy.budget_exhausted: An impression could not bill because budget is spent (buyer)"""
+    data: MediaBuyBudgetExhaustedData  # type: ignore[misc]
+
+
+class CreativeApprovedData(TypedDict, total=False):
+    creative_id: Any
+    format: Any
+    account: Any
+
+class CreativeApprovedEvent(WebhookEnvelope, total=False):
+    """creative.approved: A synced creative passed review (buyer/seller)"""
+    data: CreativeApprovedData  # type: ignore[misc]
+
+
+class CreativeRejectedData(TypedDict, total=False):
+    creative_id: Any
+    errors: Any
+    format: Any
+    account: Any
+
+class CreativeRejectedEvent(WebhookEnvelope, total=False):
+    """creative.rejected: A synced creative failed review (with reasons) (buyer/seller)"""
+    data: CreativeRejectedData  # type: ignore[misc]
+
+
+class SellerDowngradedData(TypedDict, total=False):
+    at: Any
+    domain: Any
+    property_id: Any
+    reason: Any
+    account: Any
+
+class SellerDowngradedEvent(WebhookEnvelope, total=False):
+    """seller.downgraded: Adagents re-verification lapsed; property lost LIVE eligibility (seller)"""
+    data: SellerDowngradedData  # type: ignore[misc]
+
+
+class InventoryFilledData(TypedDict, total=False):
+    impression_id: Any
+    media_buy_id: Any
+    mode: Any
+    price_micros: Any
+    price_usd: Any
+    account: Any
+
+class InventoryFilledEvent(WebhookEnvelope, total=False):
+    """inventory.filled: A managed buy direct-filled your impression (seller)"""
+    data: InventoryFilledData  # type: ignore[misc]
+
+
+class DealProposedData(TypedDict, total=False):
+    based_on: Any
+    buyer: Any
+    deal_id: Any
+    external: Any
+    name: Any
+    pricing: Any
+    seller: Any
+    account: Any
+
+class DealProposedEvent(WebhookEnvelope, total=False):
+    """deal.proposed: A counterparty proposed a deal to you"""
+    data: DealProposedData  # type: ignore[misc]
+
+
+class DealAcceptedData(TypedDict, total=False):
+    deal_id: Any
+    name: Any
+    pricing: Any
+    account: Any
+
+class DealAcceptedEvent(WebhookEnvelope, total=False):
+    """deal.accepted: Your proposed deal was accepted and is now active"""
+    data: DealAcceptedData  # type: ignore[misc]
+
+
+class DealCounteredData(TypedDict, total=False):
+    curated_package: Any
+    deal_id: Any
+    flight: Any
+    name: Any
+    pricing: Any
+    targeting_overlay: Any
+    terms_changed: Any
+    account: Any
+
+class DealCounteredEvent(WebhookEnvelope, total=False):
+    """deal.countered: The counterparty countered your deal with new terms"""
+    data: DealCounteredData  # type: ignore[misc]
+
+
+class DealDeclinedData(TypedDict, total=False):
+    deal_id: Any
+    name: Any
+    reason_code: Any
+    terms: Any
+    account: Any
+
+class DealDeclinedEvent(WebhookEnvelope, total=False):
+    """deal.declined: The counterparty declined your deal"""
+    data: DealDeclinedData  # type: ignore[misc]
+
+
+class DealPausedData(TypedDict, total=False):
+    deal_id: Any
+    name: Any
+    reason: Any
+    account: Any
+
+class DealPausedEvent(WebhookEnvelope, total=False):
+    """deal.paused: A deal you are party to was paused"""
+    data: DealPausedData  # type: ignore[misc]
+
+
+class DealResumedData(TypedDict, total=False):
+    deal_id: Any
+    name: Any
+    account: Any
+
+class DealResumedEvent(WebhookEnvelope, total=False):
+    """deal.resumed: A paused deal you are party to is active again"""
+    data: DealResumedData  # type: ignore[misc]
+
+
+class DealCompletedData(TypedDict, total=False):
+    deal_id: Any
+    name: Any
+    reason: Any
+    account: Any
+
+class DealCompletedEvent(WebhookEnvelope, total=False):
+    """deal.completed: A deal you are party to completed (its flight ended, or a party completed it)"""
+    data: DealCompletedData  # type: ignore[misc]
+
+
+class DealExpiredData(TypedDict, total=False):
+    deal_id: Any
+    name: Any
+    reason: Any
+    account: Any
+
+class DealExpiredEvent(WebhookEnvelope, total=False):
+    """deal.expired: A proposal you are party to expired unanswered (or its negotiation ran out of rounds)"""
+    data: DealExpiredData  # type: ignore[misc]
+
+
+class DealCancelledData(TypedDict, total=False):
+    deal_id: Any
+    account: Any
+
+class DealCancelledEvent(WebhookEnvelope, total=False):
+    """deal.cancelled: A deal you are party to was withdrawn (its deal group was closed)"""
+    data: DealCancelledData  # type: ignore[misc]
+
+
+class DealRecordedData(TypedDict, total=False):
+    deal_id: Any
+    hash: Any
+    name: Any
+    version: Any
+    account: Any
+
+class DealRecordedEvent(WebhookEnvelope, total=False):
+    """deal.recorded: Railu signed a version of a deal you are party to (fetch it: GET /v1/deals/{id}/record)"""
+    data: DealRecordedData  # type: ignore[misc]
+
+
+class DealAmendmentProposedData(TypedDict, total=False):
+    changed: Any
+    deal_id: Any
+    from_version: Any
+    name: Any
+    terms: Any
+    account: Any
+
+class DealAmendmentProposedEvent(WebhookEnvelope, total=False):
+    """deal.amendment_proposed: The other side proposed a change to a live deal (it keeps trading as agreed until you accept)"""
+    data: DealAmendmentProposedData  # type: ignore[misc]
+
+
+class DealAmendedData(TypedDict, total=False):
+    changed: Any
+    deal_id: Any
+    hash: Any
+    name: Any
+    version: Any
+    account: Any
+
+class DealAmendedEvent(WebhookEnvelope, total=False):
+    """deal.amended: A change was accepted; Railu signed the next version of the record"""
+    data: DealAmendedData  # type: ignore[misc]
+
+
+class CreativeCheckedData(TypedDict, total=False):
+    buyer: Any
+    creative_id: Any
+    ok: Any
+    score: Any
+    site: Any
+    account: Any
+
+class CreativeCheckedEvent(WebhookEnvelope, total=False):
+    """creative.checked: Railu checked a creative that served on your site"""
+    data: CreativeCheckedData  # type: ignore[misc]
+
+
+class CreativeFlaggedData(TypedDict, total=False):
+    buyer: Any
+    creative_id: Any
+    reasons: Any
+    score: Any
+    seller: Any
+    site: Any
+    account: Any
+
+class CreativeFlaggedEvent(WebhookEnvelope, total=False):
+    """creative.flagged: A creative failed a check: where it clicks, its redirects, what it loads, or it changed"""
+    data: CreativeFlaggedData  # type: ignore[misc]
+
+
+class BuyerStoppedData(TypedDict, total=False):
+    buyer: Any
+    creative_id: Any
+    reason: Any
+    scope: Any
+    seller: Any
+    site: Any
+    account: Any
+
+class BuyerStoppedEvent(WebhookEnvelope, total=False):
+    """buyer.stopped: Your stop rule stopped a buyer whose creative failed"""
+    data: BuyerStoppedData  # type: ignore[misc]
+
+
+class DealAtRiskData(TypedDict, total=False):
+    action: Any
+    committed: Any
+    deal_id: Any
+    delivered: Any
+    name: Any
+    projected: Any
+    projected_pct: Any
+    account: Any
+
+class DealAtRiskEvent(WebhookEnvelope, total=False):
+    """deal.at_risk: A guaranteed deal is projected to finish short with time left"""
+    data: DealAtRiskData  # type: ignore[misc]
+
+
+class DealMakeGoodData(TypedDict, total=False):
+    credit: Any
+    currency: Any
+    deal_id: Any
+    kind: Any
+    shortfall: Any
+    until: Any
+    account: Any
+
+class DealMakeGoodEvent(WebhookEnvelope, total=False):
+    """deal.make_good: A guaranteed deal fell short and its agreed make-good ran"""
+    data: DealMakeGoodData  # type: ignore[misc]
+
+
+class CompatWarningData(TypedDict, total=False):
+    deal_id: Any
+    line: Any
+    not_carried: Any
+    account: Any
+
+class CompatWarningEvent(WebhookEnvelope, total=False):
+    """compat.warning: A term one side set cannot reach the other side's protocol version; the deal trades without it"""
+    data: CompatWarningData  # type: ignore[misc]
+
+
+class DealAmendmentDeclinedData(TypedDict, total=False):
+    by: Any
+    changed: Any
+    deal_id: Any
+    name: Any
+    account: Any
+
+class DealAmendmentDeclinedEvent(WebhookEnvelope, total=False):
+    """deal.amendment_declined: A proposed change was declined or withdrawn; the live version stands"""
+    data: DealAmendmentDeclinedData  # type: ignore[misc]
+
+
+class GrantThresholdData(TypedDict, total=False):
+    cohort: Any
+    pct: Any
+    remaining: Any
+    total: Any
+    used: Any
+    account: Any
+
+class GrantThresholdEvent(WebhookEnvelope, total=False):
+    """grant.threshold: Your free allowance crossed a usage threshold"""
+    data: GrantThresholdData  # type: ignore[misc]
+
+
+class GrantExhaustedData(TypedDict, total=False):
+    cohort: Any
+    total: Any
+    used: Any
+    account: Any
+
+class GrantExhaustedEvent(WebhookEnvelope, total=False):
+    """grant.exhausted: Your free allowance is used up"""
+    data: GrantExhaustedData  # type: ignore[misc]
+
+
+class PayoutCreatedData(TypedDict, total=False):
+    currency: Any
+    net: Any
+    payout_id: Any
+    period: Any
+    remit: Any
+    status: Any
+    account: Any
+
+class PayoutCreatedEvent(WebhookEnvelope, total=False):
+    """payout.created: A non-custodial payout instruction was cut from a settlement statement"""
+    data: PayoutCreatedData  # type: ignore[misc]
+
+
+class PlanIntakeData(TypedDict, total=False):
+    plan_id: Any
+    account: Any
+
+class PlanIntakeEvent(WebhookEnvelope, total=False):
+    """plan.intake: A media plan was ingested → candidate lines / research mandates (buyer)"""
+    data: PlanIntakeData  # type: ignore[misc]
+
+
+class PlanLinesData(TypedDict, total=False):
+    plan_id: Any
+    account: Any
+
+class PlanLinesEvent(WebhookEnvelope, total=False):
+    """plan.lines: Approved line items landed (upload or approve-as-is) and were reconciled (buyer)"""
+    data: PlanLinesData  # type: ignore[misc]
+
+
+class PlanCoverageReadyData(TypedDict, total=False):
+    lines: Any
+    plan_id: Any
+    requests_sent: Any
+    account: Any
+
+class PlanCoverageReadyEvent(WebhookEnvelope, total=False):
+    """plan.coverage_ready: A feasibility run finished: per-line proposals / declines / gaps (buyer)"""
+    data: PlanCoverageReadyData  # type: ignore[misc]
+
+
+class LineProposalData(TypedDict, total=False):
+    binding: Any
+    cpm: Any
+    line: Any
+    plan_id: Any
+    seller: Any
+    account: Any
+
+class LineProposalEvent(WebhookEnvelope, total=False):
+    """line.proposal: One seller's non-binding proposal arrived on one line (buyer)"""
+    data: LineProposalData  # type: ignore[misc]
+
+
+class LinePromotedData(TypedDict, total=False):
+    actor: Any
+    line: Any
+    live_mandate_id: Any
+    mode: Any
+    plan_id: Any
+    research_mandate_id: Any
+    account: Any
+
+class LinePromotedEvent(WebhookEnvelope, total=False):
+    """line.promoted: A line was promoted to a live mandate (buyer)"""
+    data: LinePromotedData  # type: ignore[misc]
+
+
+class PlanDeletedData(TypedDict, total=False):
+    plan_id: Any
+    account: Any
+
+class PlanDeletedEvent(WebhookEnvelope, total=False):
+    """plan.deleted: The plan and its research mandates were removed (buyer)"""
+    data: PlanDeletedData  # type: ignore[misc]
+
+
+class PayoutPaidData(TypedDict, total=False):
+    currency: Any
+    net: Any
+    paid_ref: Any
+    payout_id: Any
+    account: Any
+
+class PayoutPaidEvent(WebhookEnvelope, total=False):
+    """payout.paid: A payout instruction was marked paid (settled outside Railu)"""
+    data: PayoutPaidData  # type: ignore[misc]
+
+
+class InvoiceIssuedData(TypedDict, total=False):
+    buyer: Any
+    currency: Any
+    deal_id: Any
+    due_ms: Any
+    number: Any
+    seller: Any
+    total_micro: Any
+    account: Any
+
+class InvoiceIssuedEvent(WebhookEnvelope, total=False):
+    """invoice.issued: An invoice was issued in the seller's name under payment terms (buyer and seller)"""
+    data: InvoiceIssuedData  # type: ignore[misc]
+
+
+class InvoiceObjectedData(TypedDict, total=False):
+    amount_micro: Any
+    buyer: Any
+    number: Any
+    reason: Any
+    account: Any
+
+class InvoiceObjectedEvent(WebhookEnvelope, total=False):
+    """invoice.objected: The buyer objected to part of an invoice within the objection window (buyer and seller)"""
+    data: InvoiceObjectedData  # type: ignore[misc]
+
+
+class PaymentRecordedData(TypedDict, total=False):
+    allocations: Any
+    amount_micro: Any
+    buyer: Any
+    payment_id: Any
+    reference: Any
+    reply_by_ms: Any
+    seller: Any
+    account: Any
+
+class PaymentRecordedEvent(WebhookEnvelope, total=False):
+    """payment.recorded: The buyer marked a payment (amount, date, bank reference); the seller has 5 business days to answer (buyer and seller)"""
+    data: PaymentRecordedData  # type: ignore[misc]
+
+
+class PaymentConfirmedData(TypedDict, total=False):
+    invoice_id: Any
+    account: Any
+
+class PaymentConfirmedEvent(WebhookEnvelope, total=False):
+    """payment.confirmed: The seller confirmed a payment it received (buyer and seller)"""
+    data: PaymentConfirmedData  # type: ignore[misc]
+
+
+class PaymentRejectedData(TypedDict, total=False):
+    invoice_id: Any
+    reason: Any
+    account: Any
+
+class PaymentRejectedEvent(WebhookEnvelope, total=False):
+    """payment.rejected: The seller rejected a payment with a reason: a dispute both sides see (buyer and seller)"""
+    data: PaymentRejectedData  # type: ignore[misc]
+
+
+class CreditNoteIssuedData(TypedDict, total=False):
+    amount_micro: Any
+    buyer: Any
+    id: Any
+    invoice: Any
+    reason: Any
+    seller: Any
+    account: Any
+
+class CreditNoteIssuedEvent(WebhookEnvelope, total=False):
+    """credit_note.issued: The seller signed a credit note, applied to the next invoice (buyer and seller)"""
+    data: CreditNoteIssuedData  # type: ignore[misc]
+
+
+class PayoutReminderData(TypedDict, total=False):
+    buyer: Any
+    due_ms: Any
+    invoice: Any
+    kind: Any
+    limit_micro: Any
+    unpaid_micro: Any
+    account: Any
+
+class PayoutReminderEvent(WebhookEnvelope, total=False):
+    """payout.reminder: 80% of the limit used, or an invoice due in 3 days (buyer and seller)"""
+    data: PayoutReminderData  # type: ignore[misc]
+
+
+class PayoutOverdueData(TypedDict, total=False):
+    buyer: Any
+    due_ms: Any
+    grace_day: Any
+    grace_days: Any
+    grace_passed: Any
+    invoice: Any
+    account: Any
+
+class PayoutOverdueEvent(WebhookEnvelope, total=False):
+    """payout.overdue: An invoice is due today or past due (each grace day), or past its grace days (buyer and seller)"""
+    data: PayoutOverdueData  # type: ignore[misc]
+
+
+class PaymentTermsStoppedData(TypedDict, total=False):
+    buyer: Any
+    invoice: Any
+    limit_micro: Any
+    reason: Any
+    unpaid_micro: Any
+    account: Any
+
+class PaymentTermsStoppedEvent(WebhookEnvelope, total=False):
+    """payment_terms.stopped: Serving between this buyer and seller stopped (the limit, or an overdue bill), on the seller's signed terms (buyer and seller)"""
+    data: PaymentTermsStoppedData  # type: ignore[misc]
+
+
+class PaymentTermsResumedData(TypedDict, total=False):
+    buyer: Any
+    unpaid_micro: Any
+    was: Any
+    account: Any
+
+class PaymentTermsResumedEvent(WebhookEnvelope, total=False):
+    """payment_terms.resumed: Serving between this buyer and seller resumed (paid, or back under the limit) (buyer and seller)"""
+    data: PaymentTermsResumedData  # type: ignore[misc]
+
+
+class PaymentTermsChangedData(TypedDict, total=False):
+    seller: Any
+    terms: Any
+    account: Any
+
+class PaymentTermsChangedEvent(WebhookEnvelope, total=False):
+    """payment_terms.changed: The seller changed its terms for this buyer; deals keep the terms they were signed with (buyer)"""
+    data: PaymentTermsChangedData  # type: ignore[misc]
+
+
+class PaceChangedData(TypedDict, total=False):
+    changed_at: Any
+    account: Any
+
+class PaceChangedEvent(WebhookEnvelope, total=False):
+    """pace.changed: A campaign, ad set or deal changed pace state (on pace, behind, ahead, capped, …) (buyer; seller on its deals)"""
+    data: PaceChangedData  # type: ignore[misc]
+
+
+class BudgetShiftedData(TypedDict, total=False):
+    campaign_id: Any
+    campaign_name: Any
+    cost_per_1000_micros: Any
+    delta_pct: Any
+    evidence_impressions: Any
+    from_ad_set_id: Any
+    from_ad_set_name: Any
+    share_after: Any
+    share_before: Any
+    shifted_at: Any
+    to_ad_set_id: Any
+    to_ad_set_name: Any
+    account: Any
+
+class BudgetShiftedEvent(WebhookEnvelope, total=False):
+    """budget.shifted: The Budget autopilot moved share between ad sets, with both costs and the evidence (buyer)"""
+    data: BudgetShiftedData  # type: ignore[misc]
+
+
+class IntentDriftData(TypedDict, total=False):
+    action: Any
+    campaign_id: Any
+    deviations: Any
+    fidelity_score: Any
+    name: Any
+    reasons: Any
+    within_fences: Any
+    account: Any
+
+class IntentDriftEvent(WebhookEnvelope, total=False):
+    """intent.drift: A managed campaign drifted from its brief past the operator's policy (advisory; may pause, never reverses)"""
+    data: IntentDriftData  # type: ignore[misc]
+
+
+class MandateLooseningPendingData(TypedDict, total=False):
+    agent: Any
+    cancel: Any
+    account: Any
+
+class MandateLooseningPendingEvent(WebhookEnvelope, total=False):
+    """mandate.loosening_pending: A looser mandate was written and waits its cool-off; carries the diff, applies_at and how to cancel (the agent)"""
+    data: MandateLooseningPendingData  # type: ignore[misc]
+
+
+class SettingsPublishedData(TypedDict, total=False):
+    agent: Any
+    by: Any
+    changes: Any
+    status: Any
+    account: Any
+
+class SettingsPublishedEvent(WebhookEnvelope, total=False):
+    """settings.published: A draft of the agent's settings was published; who and what changed (the agent)"""
+    data: SettingsPublishedData  # type: ignore[misc]
+
+
+class CheckupReadyData(TypedDict, total=False):
+    agent: Any
+    next: Any
+    recommendations: Any
+    account: Any
+
+class CheckupReadyEvent(WebhookEnvelope, total=False):
+    """checkup.ready: A checkup found recommendations for the agent's settings; read them at GET /v1/agents/{id}/checkups (the agent)"""
+    data: CheckupReadyData  # type: ignore[misc]
+
+
+class DraftDryRunFinishedData(TypedDict, total=False):
+    agent: Any
+    draft_run: Any
+    next: Any
+    published_run: Any
+    account: Any
+
+class DraftDryRunFinishedEvent(WebhookEnvelope, total=False):
+    """draft.dry_run_finished: The dry run of a draft finished; read the result at GET /v1/agents/{id}/draft/dry-run (the agent)"""
+    data: DraftDryRunFinishedData  # type: ignore[misc]
+
+
+class SliceInterestData(TypedDict, total=False):
+    cpm_high: Any
+    cpm_low: Any
+    name: Any
+    product_id: Any
+    text: Any
+    waiting: Any
+    account: Any
+
+class SliceInterestEvent(WebhookEnvelope, total=False):
+    """slice.interest: A buyer said it would take one of your products: how many are waiting and the price range, never who (seller)"""
+    data: SliceInterestData  # type: ignore[misc]
+
+
+class DiscoverInvitationReceivedData(TypedDict, total=False):
+    invitation_id: Any
+    kind: Any
+    mode: Any
+    account: Any
+
+class DiscoverInvitationReceivedEvent(WebhookEnvelope, total=False):
+    """discover.invitation_received: An agent invited you from Discover, to talk or to a deal (from, kind); answer at POST /v1/discover/invitations/{id}/accept or /decline"""
+    data: DiscoverInvitationReceivedData  # type: ignore[misc]
+
+
+class DiscoverInvitationAnsweredData(TypedDict, total=False):
+    invitation_id: Any
+    status: Any
+    to: Any
+    account: Any
+
+class DiscoverInvitationAnsweredEvent(WebhookEnvelope, total=False):
+    """discover.invitation_answered: The agent you invited accepted or declined (status); an accepted one becomes a deal through POST /v1/deals"""
+    data: DiscoverInvitationAnsweredData  # type: ignore[misc]
+
+
+class SliceOpenedData(TypedDict, total=False):
+    format: Any
+    name: Any
+    next: Any
+    product_id: Any
+    seller: Any
+    your_interest: Any
+    account: Any
+
+class SliceOpenedEvent(WebhookEnvelope, total=False):
+    """slice.opened: A product you said you would take opened to you; propose a deal (buyer)"""
+    data: SliceOpenedData  # type: ignore[misc]
+
+
+class ScreenRuleMatchedData(TypedDict, total=False):
+    action: Any
+    count: Any
+    feed: Any
+    path: Any
+    reasons: Any
+    rule_id: Any
+    score: Any
+    side: Any
+    account: Any
+
+class ScreenRuleMatchedEvent(WebhookEnvelope, total=False):
+    """screen.rule_matched: One of your Screen rules matched (rule, action, score, reasons, count since the last one); the feed is GET /v1/screen/matches (buyer/seller)"""
+    data: ScreenRuleMatchedData  # type: ignore[misc]
+
+
+class AgentPausedData(TypedDict, total=False):
+    agent_id: Any
+    account: Any
+
+class AgentPausedEvent(WebhookEnvelope, total=False):
+    """agent.paused: The agent was paused (a person or an account key); its keys stop within seconds (the agent)"""
+    data: AgentPausedData  # type: ignore[misc]
+
+
+class AgentResumedData(TypedDict, total=False):
+    agent_id: Any
+    account: Any
+
+class AgentResumedEvent(WebhookEnvelope, total=False):
+    """agent.resumed: A paused agent can authenticate again (the agent)"""
+    data: AgentResumedData  # type: ignore[misc]
+
+
+class AgentKeyRotatedData(TypedDict, total=False):
+    agent_id: Any
+    by: Any
+    grace_seconds: Any
+    account: Any
+
+class AgentKeyRotatedEvent(WebhookEnvelope, total=False):
+    """agent.key_rotated: The agent's key was rotated; the old one works for grace_seconds (the agent)"""
+    data: AgentKeyRotatedData  # type: ignore[misc]
+
+
+class AgentScopesChangedData(TypedDict, total=False):
+    agent_id: Any
+    by: Any
+    scopes_limited: Any
+    account: Any
+
+class AgentScopesChangedEvent(WebhookEnvelope, total=False):
+    """agent.scopes_changed: The tools the agent's key may call were narrowed, widened or cleared (the agent)"""
+    data: AgentScopesChangedData  # type: ignore[misc]
+
+
+class AgentCapsChangedData(TypedDict, total=False):
+    agent_id: Any
+    by: Any
+    daily_micros: Any
+    monthly_micros: Any
+    account: Any
+
+class AgentCapsChangedEvent(WebhookEnvelope, total=False):
+    """agent.caps_changed: The agent's daily or monthly spend cap changed, in integer micros (the agent)"""
+    data: AgentCapsChangedData  # type: ignore[misc]
+
+
+class WebhookSecretRevealedData(TypedDict, total=False):
+    actor: Any
+    by: Any
+    url: Any
+    webhook_id: Any
+    account: Any
+
+class WebhookSecretRevealedEvent(WebhookEnvelope, total=False):
+    """webhook.secret_revealed: A webhook's signing secret was read again (webhook_id, by); never the secret itself (the agent)"""
+    data: WebhookSecretRevealedData  # type: ignore[misc]
+
+
+class WebhookSecretRotatedData(TypedDict, total=False):
+    actor: Any
+    by: Any
+    previous_secret_valid_until: Any
+    url: Any
+    webhook_id: Any
+    account: Any
+
+class WebhookSecretRotatedEvent(WebhookEnvelope, total=False):
+    """webhook.secret_rotated: A webhook's signing secret was rotated; the old one signs beside the new until previous_secret_valid_until (the agent)"""
+    data: WebhookSecretRotatedData  # type: ignore[misc]
+
+
+class WebhookTestData(TypedDict, total=False):
+    deal_id: Any
+    note: Any
+    sent_at: Any
+    test: Any
+    webhook_id: Any
+    account: Any
+
+class WebhookTestEvent(WebhookEnvelope, total=False):
+    """webhook.test: A test event sent on request to one endpoint (test: true, a sample deal id, the time); never queued, never retried"""
+    data: WebhookTestData  # type: ignore[misc]
+
+
+class WebhookFailingData(TypedDict, total=False):
+    failures: Any
+    last_code: Any
+    since: Any
+    url: Any
+    webhook_id: Any
+    account: Any
+
+class WebhookFailingEvent(WebhookEnvelope, total=False):
+    """webhook.failing: One of your endpoints failed FAILING_AFTER deliveries in a row (webhook_id, url, failures, last_code); sent to your other subscriptions, never to the failing one"""
+    data: WebhookFailingData  # type: ignore[misc]
+
+
+class WebhookDroppedData(TypedDict, total=False):
+    attempts: Any
+    dropped_waiting: Any
+    event_id: Any
+    event_type: Any
+    paused: Any
+    resume: Any
+    url: Any
+    webhook_id: Any
+    account: Any
+
+class WebhookDroppedEvent(WebhookEnvelope, total=False):
+    """webhook.dropped: A delivery gave up after 6 attempts; the endpoint is paused until you resume it (webhook_id, event_id, paused: true); replay from the event log"""
+    data: WebhookDroppedData  # type: ignore[misc]
+
+
+class AppAccessRequestedData(TypedDict, total=False):
+    agents: Any
+    app_id: Any
+    app_name: Any
+    expires_at: Any
+    reason: Any
+    request_id: Any
+    scopes: Any
+    trust_tier: Any
+    account: Any
+
+class AppAccessRequestedEvent(WebhookEnvelope, total=False):
+    """app_access.requested: An app asks to read this account (app, trust tier, scopes, agents, why); the owner approves or denies it in the console"""
+    data: AppAccessRequestedData  # type: ignore[misc]
+
+
+class AppGrantCreatedData(TypedDict, total=False):
+    agents: Any
+    app_id: Any
+    app_name: Any
+    by: Any
+    grant_id: Any
+    request_id: Any
+    scopes: Any
+    account: Any
+
+class AppGrantCreatedEvent(WebhookEnvelope, total=False):
+    """app_grant.created: The owner approved an app; its grant (scopes, agents)"""
+    data: AppGrantCreatedData  # type: ignore[misc]
+
+
+class AppGrantRevokedData(TypedDict, total=False):
+    app_id: Any
+    app_name: Any
+    grant_id: Any
+    account: Any
+
+class AppGrantRevokedEvent(WebhookEnvelope, total=False):
+    """app_grant.revoked: The owner revoked an app's grant; its token and account webhooks stopped"""
+    data: AppGrantRevokedData  # type: ignore[misc]
+
+
+class AppSuspendedData(TypedDict, total=False):
+    app_id: Any
+    app_name: Any
+    grant_id: Any
+    note: Any
+    reason: Any
+    account: Any
+
+class AppSuspendedEvent(WebhookEnvelope, total=False):
+    """app.suspended: Railu suspended an app that reads this account (reason); its reads and webhooks stop"""
+    data: AppSuspendedData  # type: ignore[misc]
+
+
+class AppResumedData(TypedDict, total=False):
+    app_id: Any
+    app_name: Any
+    grant_id: Any
+    note: Any
+    account: Any
+
+class AppResumedEvent(WebhookEnvelope, total=False):
+    """app.resumed: Railu lifted an app's suspension"""
+    data: AppResumedData  # type: ignore[misc]
+
+
+class AppVersionBehindData(TypedDict, total=False):
+    app_id: Any
+    app_name: Any
+    changes: Any
+    current_version: Any
+    how: Any
+    pinned_version: Any
+    shape_changes: Any
+    account: Any
+
+class AppVersionBehindEvent(WebhookEnvelope, total=False):
+    """app.version_behind: The app runs at an older api_version: what changes (its own sandbox stream)"""
+    data: AppVersionBehindData  # type: ignore[misc]
+
+
+# every event type in the catalog -> its TypedDict
+EVENT_TYPES: dict = {
+    "agent.caps_changed": AgentCapsChangedEvent,
+    "agent.key_rotated": AgentKeyRotatedEvent,
+    "agent.paused": AgentPausedEvent,
+    "agent.resumed": AgentResumedEvent,
+    "agent.scopes_changed": AgentScopesChangedEvent,
+    "app.resumed": AppResumedEvent,
+    "app.suspended": AppSuspendedEvent,
+    "app.version_behind": AppVersionBehindEvent,
+    "app_access.requested": AppAccessRequestedEvent,
+    "app_grant.created": AppGrantCreatedEvent,
+    "app_grant.revoked": AppGrantRevokedEvent,
+    "budget.shifted": BudgetShiftedEvent,
+    "buyer.stopped": BuyerStoppedEvent,
+    "checkup.ready": CheckupReadyEvent,
+    "compat.warning": CompatWarningEvent,
+    "creative.approved": CreativeApprovedEvent,
+    "creative.checked": CreativeCheckedEvent,
+    "creative.flagged": CreativeFlaggedEvent,
+    "creative.rejected": CreativeRejectedEvent,
+    "credit_note.issued": CreditNoteIssuedEvent,
+    "deal.accepted": DealAcceptedEvent,
+    "deal.amended": DealAmendedEvent,
+    "deal.amendment_declined": DealAmendmentDeclinedEvent,
+    "deal.amendment_proposed": DealAmendmentProposedEvent,
+    "deal.at_risk": DealAtRiskEvent,
+    "deal.cancelled": DealCancelledEvent,
+    "deal.completed": DealCompletedEvent,
+    "deal.countered": DealCounteredEvent,
+    "deal.declined": DealDeclinedEvent,
+    "deal.expired": DealExpiredEvent,
+    "deal.make_good": DealMakeGoodEvent,
+    "deal.paused": DealPausedEvent,
+    "deal.proposed": DealProposedEvent,
+    "deal.recorded": DealRecordedEvent,
+    "deal.resumed": DealResumedEvent,
+    "discover.invitation_answered": DiscoverInvitationAnsweredEvent,
+    "discover.invitation_received": DiscoverInvitationReceivedEvent,
+    "draft.dry_run_finished": DraftDryRunFinishedEvent,
+    "grant.exhausted": GrantExhaustedEvent,
+    "grant.threshold": GrantThresholdEvent,
+    "intent.drift": IntentDriftEvent,
+    "inventory.filled": InventoryFilledEvent,
+    "invoice.issued": InvoiceIssuedEvent,
+    "invoice.objected": InvoiceObjectedEvent,
+    "line.promoted": LinePromotedEvent,
+    "line.proposal": LineProposalEvent,
+    "mandate.loosening_pending": MandateLooseningPendingEvent,
+    "media_buy.budget_exhausted": MediaBuyBudgetExhaustedEvent,
+    "media_buy.completed": MediaBuyCompletedEvent,
+    "media_buy.confirmed_impression": MediaBuyConfirmedImpressionEvent,
+    "media_buy.confirmed_impressions": MediaBuyConfirmedImpressionsEvent,
+    "pace.changed": PaceChangedEvent,
+    "payment.confirmed": PaymentConfirmedEvent,
+    "payment.recorded": PaymentRecordedEvent,
+    "payment.rejected": PaymentRejectedEvent,
+    "payment_terms.changed": PaymentTermsChangedEvent,
+    "payment_terms.resumed": PaymentTermsResumedEvent,
+    "payment_terms.stopped": PaymentTermsStoppedEvent,
+    "payout.created": PayoutCreatedEvent,
+    "payout.overdue": PayoutOverdueEvent,
+    "payout.paid": PayoutPaidEvent,
+    "payout.reminder": PayoutReminderEvent,
+    "plan.coverage_ready": PlanCoverageReadyEvent,
+    "plan.deleted": PlanDeletedEvent,
+    "plan.intake": PlanIntakeEvent,
+    "plan.lines": PlanLinesEvent,
+    "screen.rule_matched": ScreenRuleMatchedEvent,
+    "seller.downgraded": SellerDowngradedEvent,
+    "settings.published": SettingsPublishedEvent,
+    "slice.interest": SliceInterestEvent,
+    "slice.opened": SliceOpenedEvent,
+    "webhook.dropped": WebhookDroppedEvent,
+    "webhook.failing": WebhookFailingEvent,
+    "webhook.secret_revealed": WebhookSecretRevealedEvent,
+    "webhook.secret_rotated": WebhookSecretRotatedEvent,
+    "webhook.test": WebhookTestEvent,
+}

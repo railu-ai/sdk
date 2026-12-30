@@ -4,7 +4,7 @@
 // generated from the /v1 OpenAPI contract), so a contract change surfaces as a compile
 // error here, not a runtime surprise. Nothing is hand-retyped.
 import { RailuError } from './errors.js';
-import { verifyReceipt as verifyReceiptOffline } from './verify.js';
+import { verifyReceipt as verifyReceiptOffline, verifyDealRecord as verifyDealRecordOffline } from './verify.js';
 /** Epic 128 P1: inputs may be camelCase or snake_case; the wire is snake_case. Top-level keys only (nested objects such
  * as `ext` or a targeting overlay are passed through as given). A key already in snake_case wins over its camel twin. */
 export const toSnakeKeys = (body) => {
@@ -44,6 +44,11 @@ export function isRetryable(method, status) {
     return method === 'GET' && status === 429;
 }
 const RETRY_BACKOFF_MS = 200;
+// Epic 166: the Discover filters as query parameters (booleans as 1, camelCase to the contract's names).
+function discoverQuery(i) {
+    const n = (x) => (x != null ? String(x) : undefined);
+    return { q: i.q, format: i.format, geo: i.geo, category: i.category, min_fit: n(i.minFit), min_volume: n(i.minVolume), trading: i.trading ? '1' : undefined, new: i.new, verified: i.verified ? '1' : undefined, invited: i.invited ? '1' : undefined, sort: i.sort, limit: n(i.limit), cursor: i.cursor };
+}
 export class Railu {
     baseUrl;
     token;
@@ -325,6 +330,14 @@ export class Railu {
         update: async (supplyId, input) => this.request({ method: 'PATCH', path: `/v1/supply/${encodeURIComponent(supplyId)}`, body: input, validate: (b) => isRecord(b) && isRecord(b.supply) }),
         /** DELETE /v1/supply/{id} — the place and its offers. */
         remove: async (supplyId) => this.request({ method: 'DELETE', path: `/v1/supply/${encodeURIComponent(supplyId)}`, validate: (b) => isRecord(b) && b.ok === true }),
+        /** POST /v1/supply/{id}/verify (contract 1.37.0) — prove the place now: adagents.json, then ads.txt (a website) or app-ads.txt (an app). Answers `file`, `line`, `checked_at`, `next_check`; a 422 (reason, hint) throws like any other error. */
+        verify: async (supplyId, input = {}) => this.request({ method: 'POST', path: `/v1/supply/${encodeURIComponent(supplyId)}/verify`, body: input, validate: (b) => isRecord(b) && typeof b.verified === 'boolean' }),
+        /** GET /v1/supply/{id}/attestation (contract 1.37.0) — what the place's ads.txt and app-ads.txt say about you, as the serve last read them: found, missing, unauthorized, could_not_read or not_checked, per file, with when. */
+        attestation: async (supplyId) => this.request({ method: 'GET', path: `/v1/supply/${encodeURIComponent(supplyId)}/attestation`, validate: (b) => isRecord(b) && typeof b.state === 'string' && isRecord(b.files) }),
+        /** POST /v1/supply/{id}/attestation/check (contract 1.37.0) — read both files again now, through the same cache the serve reads (20 an hour). */
+        checkAttestation: async (supplyId) => this.request({ method: 'POST', path: `/v1/supply/${encodeURIComponent(supplyId)}/attestation/check`, validate: (b) => isRecord(b) && b.checked_now === true }),
+        /** GET /v1/sites/lookup (contract 1.39.0) — what a site says about itself: its name, kind, languages, whether it has an ads.txt, and its own apps named on its homepage. `read: false` when the homepage could not be read just now. */
+        lookupSite: async (domain) => this.request({ method: 'GET', path: '/v1/sites/lookup?domain=' + encodeURIComponent(domain), validate: (b) => isRecord(b) && typeof b.domain === 'string' && typeof b.ads_txt === 'string' && Array.isArray(b.apps) }),
         /** GET /v1/supply/fill — why your deals and lines did not fill (no buyer bid, buyer side, below floor, another line); aggregate only. */
         fill: async (opts = {}) => {
             const qs = new URLSearchParams();
@@ -541,6 +554,8 @@ export class Railu {
         answerDraft: async (agentId, input) => this.request({ method: 'POST', path: '/v1/negotiator/drafts', body: { agent_id: agentId, deal_id: input.dealId, action: input.action, ...(input.draftId ? { draft_id: input.draftId } : {}) }, validate: isRecord }),
     };
     deals = {
+        /** GET /v1/deals/{id}/insight: what your agent sees about the deal (either party, its own view): the price against the market (a band, k at least 5), expected delivery, the fill outlook and risk lines, each with its reasons. Deterministic and free. */
+        insight: async (dealId) => this.request({ method: 'GET', path: `/v1/deals/${encodeURIComponent(dealId)}/insight`, validate: (b) => isRecord(b) && isRecord(b.price) && Array.isArray(b.risks) }),
         /** GET /v1/proposals — your deals as AdCP 3.3 proposals (list_proposals). */
         proposals: async () => this.request({ method: 'GET', path: '/v1/proposals', validate: isRecord }),
         /** GET /v1/deals/{id}/pace — is the deal on pace? (either party; money in integer micros; the seller also gets `fill` and `seller_reason`) */
@@ -582,11 +597,13 @@ export class Railu {
                 body.terms = input.terms;
             return this.request({ method: 'POST', path: '/v1/deals', body, validate: (b) => isRecord(b) && typeof b.deal_id === 'string' });
         },
-        /** GET /v1/deals — deals you are a party to. */
-        list: async () => {
-            const res = await this.request({ method: 'GET', path: '/v1/deals', validate: (b) => isRecord(b) && Array.isArray(b.deals) });
+        /** GET /v1/deals — deals you are a party to. With no options, every deal, as before; `status` (a list), `open` (proposed, active, paused), `limit` and `cursor` filter and page it. */
+        list: async (opts = {}) => {
+            const res = await this.request({ method: 'GET', path: '/v1/deals', query: { status: opts.status && opts.status.length ? opts.status.join(',') : undefined, open: opts.open ? '1' : undefined, limit: opts.limit != null ? String(opts.limit) : undefined, cursor: opts.cursor }, validate: (b) => isRecord(b) && Array.isArray(b.deals) });
             return res.deals;
         },
+        /** GET /v1/deals with paging: one page and its next_cursor, the counts by status and the total the filter keeps. */
+        page: async (opts = {}) => this.request({ method: 'GET', path: '/v1/deals', query: { status: opts.status && opts.status.length ? opts.status.join(',') : undefined, open: opts.open ? '1' : undefined, limit: String(opts.limit != null ? opts.limit : 100), cursor: opts.cursor }, validate: (b) => isRecord(b) && Array.isArray(b.deals) }),
         /** GET /v1/deals/{id}. */
         get: async (dealId) => this.request({ method: 'GET', path: `/v1/deals/${encodeURIComponent(dealId)}`, validate: (b) => isRecord(b) && typeof b.deal_id === 'string' }),
         /** POST /v1/deals/{id}/{accept|pause|resume|complete|decline} — advance the lifecycle. */
@@ -605,8 +622,216 @@ export class Railu {
         decline: async (dealId) => this.request({ method: 'POST', path: `/v1/deals/${encodeURIComponent(dealId)}/decline`, validate: (b) => isRecord(b) && typeof b.status === 'string' }),
         /** GET /v1/deals/{id}/delivery — aggregated delivery for the deal (both parties). */
         delivery: async (dealId) => this.request({ method: 'GET', path: `/v1/deals/${encodeURIComponent(dealId)}/delivery`, validate: (b) => isRecord(b) && typeof b.deal_id === 'string' }),
+        /** GET /v1/deals/{id}/record — the signed record of an agreed deal (Epic 148); `version` for an earlier one. Check it with verifyDealRecord(). */
+        record: async (dealId, version) => this.request({ method: 'GET', path: `/v1/deals/${encodeURIComponent(dealId)}/record` + (version ? `?version=${Math.floor(version)}` : ''), validate: (b) => isRecord(b) && isRecord(b.record) && isRecord(b.signature) }),
+        /** GET /v1/deals/{id}/openproposal (Epic 150): this version as an OpenProposal 1.0 proposal, its binding record and record_digest, the digest Railu's signed record names. Recompute it with the 4.1.5 recipe; `version` for an earlier one. */
+        openProposal: async (dealId, version) => this.request({ method: 'GET', path: `/v1/deals/${encodeURIComponent(dealId)}/openproposal` + (version ? `?version=${Math.floor(version)}` : ''), validate: (b) => isRecord(b) && isRecord(b.proposal) && typeof b.record_digest === 'string' }),
+        /** GET /v1/deals/{id}/history: the deal's negotiation as OpenProposal 1.0 reads it (Epic 150), negotiation_history[] and assent[], append-only. */
+        history: async (dealId) => this.request({ method: 'GET', path: `/v1/deals/${encodeURIComponent(dealId)}/history`, validate: (b) => isRecord(b) && Array.isArray(b.negotiation_history) && Array.isArray(b.assent) }),
+        /** POST /v1/deals/{id}/amend — propose a change to a live deal (price, flight, targeting_overlay, terms); it keeps trading as agreed until the other side accepts. */
+        amend: async (dealId, change) => this.request({ method: 'POST', path: `/v1/deals/${encodeURIComponent(dealId)}/amend`, body: change, validate: (b) => isRecord(b) && typeof b.deal_id === 'string' }),
+        /** POST /v1/deals/{id}/amend/accept — accept the other side's open change; Railu signs the next version of the record. */
+        acceptAmendment: async (dealId) => this.request({ method: 'POST', path: `/v1/deals/${encodeURIComponent(dealId)}/amend/accept`, body: {}, validate: (b) => isRecord(b) && typeof b.deal_id === 'string' }),
+        /** POST /v1/deals/{id}/amend/decline — decline the open change (or withdraw your own); the live version stands. */
+        declineAmendment: async (dealId) => this.request({ method: 'POST', path: `/v1/deals/${encodeURIComponent(dealId)}/amend/decline`, body: {}, validate: (b) => isRecord(b) && typeof b.deal_id === 'string' }),
+        /** POST /v1/deals/{id}/executors — name the buying agents in your account that may trade the deal (buyer only). */
+        setExecutors: async (dealId, change) => this.request({ method: 'POST', path: `/v1/deals/${encodeURIComponent(dealId)}/executors`, body: change, validate: (b) => isRecord(b) && Array.isArray(b.executors) }),
+        /** POST /v1/deals/{id}/renew — renew a completed deal: a new proposal based on it. `flight` is required. */
+        renew: async (dealId, renewal) => this.request({ method: 'POST', path: `/v1/deals/${encodeURIComponent(dealId)}/renew`, body: renewal, validate: (b) => isRecord(b) && typeof b.deal_id === 'string' }),
+        /** POST /v1/deals/record/verify — Railu checks a deal record. To check it without asking Railu, use the exported verifyDealRecord() (or verifyRecordOffline). */
+        verifyRecord: async (rec) => this.request({ method: 'POST', path: '/v1/deals/record/verify', body: rec, validate: (b) => isRecord(b) && typeof b.valid === 'boolean' }),
+        /** Check a deal record offline against this exchange's published keys (no call to Railu beyond the cached JWKS). */
+        verifyRecordOffline: async (rec, opts = {}) => verifyDealRecordOffline(rec, { baseUrl: this.baseUrl, fetchImpl: this.fetchImpl, ...opts }),
     };
     // --- Settlement (Settlement v2): confirmed delivery → who owes whom + non-custodial invoices. Owner-scoped. ---
+    // --- Brand rules, per agent and per source (Epic 147) ---
+    // Epic 154 P5: the Execute API, the short list for trading between two agents (aliases of the methods above; the same
+    // operations carry the `Execute` tag in the contract). Mirrors src/execute-core.js, checked by test/trade.test.mjs.
+    trade = {
+        /** GET /v1/{side}/mandate — the agent's outer limits; its owner sets them. */
+        mandate: async (side) => (side === 'seller' ? this.seller.mandate() : this.buyer.mandate()),
+        /** POST /v1/supply — where the seller sells. */
+        place: async (input) => this.supply.create(input),
+        /** POST /v1/offers — what the seller sells there, at its lowest price. */
+        offer: async (input) => this.offers.create(input),
+        /** POST /v1/deals — propose terms to the other agent. */
+        propose: async (input) => this.deals.create(input),
+        /** GET /v1/deals/{id} — the deal as it stands. */
+        get: async (dealId) => this.deals.get(dealId),
+        /** POST /v1/deals/{id}/counter — answer with other terms. */
+        counter: async (dealId, terms) => this.deals.counter(dealId, terms),
+        /** POST /v1/deals/{id}/accept — agree to the terms as they stand. */
+        accept: async (dealId) => this.deals.lifecycle(dealId, 'accept'),
+        /** POST /v1/deals/{id}/decline — refuse the terms. */
+        decline: async (dealId) => this.deals.decline(dealId),
+        /** GET /v1/deals/{id}/record — the signed record of what both sides agreed. */
+        record: async (dealId, version) => this.deals.record(dealId, version),
+        /** POST /v1/deals/record/verify — check a deal record. */
+        verifyRecord: async (rec) => this.deals.verifyRecord(rec),
+        /** POST /v1/execute — carry out one unit of an accepted deal; Railu signs a receipt. */
+        execute: async (input) => this.execute(input),
+        /** POST /v1/execute/verify — check a receipt (verifyReceipt() checks it offline). */
+        verifyReceipt: async (receipt) => this.clears.verify(receipt),
+        /** GET /v1/clears/{execution_id} — the shared record of one execution, for both sides. */
+        receipt: async (executionId) => this.clears.get(executionId),
+    };
+    brandRules = {
+        /** GET /v1/seller/brand-rules — the agent's rules and ad languages, and each source's own. */
+        get: async (source) => this.request({ method: 'GET', path: '/v1/seller/brand-rules' + (source ? '?source=' + encodeURIComponent(source) : '') }),
+        /** PUT /v1/seller/brand-rules — change the agent's rules, or one source's (with `source`). */
+        set: async (body) => this.request({ method: 'PUT', path: '/v1/seller/brand-rules', body }),
+    };
+    // --- Guaranteed deals (Epic 176) ---
+    guaranteed = {
+        /** GET /v1/deals/{deal_id}/make-good: what a guaranteed deal's make-good did (extensions, a credit). */
+        makeGood: async (dealId) => this.request({ method: 'GET', path: '/v1/deals/' + encodeURIComponent(dealId) + '/make-good' }),
+    };
+    // --- Forecast (Epic 174) ---
+    forecast = {
+        /** GET /v1/supply/forecast: a seller's own avails forecast (site, format, country; days up to 90; backtest). */
+        get: async (q = {}) => {
+            const p = new URLSearchParams();
+            if (q.site)
+                p.set('site', q.site);
+            if (q.format)
+                p.set('format', q.format);
+            if (q.country)
+                p.set('country', q.country);
+            if (q.days)
+                p.set('days', String(q.days));
+            if (q.backtest)
+                p.set('backtest', '1');
+            return this.request({ method: 'GET', path: '/v1/supply/forecast' + (p.toString() ? '?' + p.toString() : '') });
+        },
+        /** PUT /v1/supply/forecast/share: let buyers' agents hear one rounded sentence per flight (off by default). */
+        share: async (on) => this.request({ method: 'PUT', path: '/v1/supply/forecast/share', body: { on } }),
+        /** GET /v1/supply/forecast/shared: what a seller shares about a flight, or shared false. */
+        shared: async (seller, flight = {}) => {
+            const p = new URLSearchParams({ seller });
+            if (flight.startMs)
+                p.set('start_ms', String(flight.startMs));
+            if (flight.endMs)
+                p.set('end_ms', String(flight.endMs));
+            return this.request({ method: 'GET', path: '/v1/supply/forecast/shared?' + p.toString() });
+        },
+    };
+    // --- Creative checks (Epic 173) ---
+    creativeChecks = {
+        /** GET /v1/creatives/verdicts: a buyer's own creatives as Railu checked them; a seller's failed creatives and stopped buyers. */
+        verdicts: async () => this.request({ method: 'GET', path: '/v1/creatives/verdicts' }),
+        /** GET /v1/screen/creative-rules: a seller's four stop rules, as sentences, and the buyers they stopped. */
+        rules: async () => this.request({ method: 'GET', path: '/v1/screen/creative-rules' }),
+        /** PUT /v1/screen/creative-rules: change any of the rules, or resume a stopped buyer (`resume`, with `site` for one site). */
+        setRules: async (body) => this.request({ method: 'PUT', path: '/v1/screen/creative-rules', body }),
+    };
+    /** GET /v1/releases: what Railu has released (the contract, the latest releases, the kits and their versions). Public. */
+    releases = async () => this.request({ method: 'GET', path: '/v1/releases' });
+    // --- Protocol versions (Epic 172) ---
+    compat = {
+        /** GET /v1/compat/matrix: every supported protocol version, the deal terms each carries, and which terms are binding (public). */
+        matrix: async () => this.request({ method: 'GET', path: '/v1/compat/matrix', validate: (b) => isRecord(b) && isRecord(b.protocols) }),
+        /** GET /v1/agent/protocols: your agent's version card (declared, or reported from its channel). */
+        card: async () => this.request({ method: 'GET', path: '/v1/agent/protocols' }),
+        /** PUT /v1/agent/protocols: declare `protocols`, choose a `channel` (stable, latest, pinned with `pinned`), or set `strict`. */
+        setCard: async (body) => this.request({ method: 'PUT', path: '/v1/agent/protocols', body }),
+        /** GET /v1/compat: will your terms reach the other side? outcome compatible, lossy (not_carried) or blocked. */
+        check: async (q) => {
+            const p = new URLSearchParams();
+            if (q.with)
+                p.set('with', q.with);
+            if (q.dealId)
+                p.set('deal_id', q.dealId);
+            if (q.terms)
+                p.set('terms', JSON.stringify(q.terms));
+            return this.request({ method: 'GET', path: '/v1/compat?' + p.toString() });
+        },
+    };
+    // --- Listing in registry.railu.ai (Epic 137) ---
+    listing = {
+        /** GET /v1/agent/listing — whether your agent is listed, whether it can be, and its row. */
+        get: async () => this.request({ method: 'GET', path: '/v1/agent/listing' }),
+        /** PUT /v1/agent/listing — list your agent (live, on its own verified domain) or take it out. */
+        set: async (on) => this.request({ method: 'PUT', path: '/v1/agent/listing', body: { public_listing: on } }),
+        /** GET /v1/agent/mcp-registry: Epic 137 P4, your agent in the official MCP registry under your name: the server.json, the proof Railu serves on your domain, and the steps left for you (`check` also reads the registry). Railu never publishes for you. */
+        mcpRegistry: async (check = false) => this.request({ method: 'GET', path: '/v1/agent/mcp-registry' + (check ? '?check=1' : '') }),
+        /** PUT /v1/agent/mcp-registry: serve your public v=MCPv1 proof line on your domain, or null to stop. Never send the private key. */
+        setMcpRegistryProof: async (proof) => this.request({ method: 'PUT', path: '/v1/agent/mcp-registry', body: { proof } }),
+        /** GET /v1/registry/listed — every hosted agent its owner listed (public). */
+        listed: async () => this.request({ method: 'GET', path: '/v1/registry/listed', validate: (b) => isRecord(b) && Array.isArray(b.agents) }),
+    };
+    // --- Rehearsal (Epic 131) ---
+    shadow = {
+        /** GET /v1/supply/shadow-report — what sandbox buyers would have paid on your real traffic while you rehearse. */
+        report: async (opts = {}) => this.request({ method: 'GET', path: '/v1/supply/shadow-report' + (opts.days ? '?days=' + opts.days : ''), validate: (b) => isRecord(b) && Array.isArray(b.lines) }),
+    };
+    // --- The on-ramp (Epic 131 P2-P4): open one product at a time; browse, plan, ask, trade ---
+    openTo = {
+        /** GET /v1/supply/open-to — your products, who each is open to, and the buyers waiting (a count and a price range). */
+        list: async () => this.request({ method: 'GET', path: '/v1/supply/open-to', validate: (b) => isRecord(b) && Array.isArray(b.products) }),
+        /** POST /v1/supply/open-to — set who one product is open to (off, rehearsal, buyers, share, open). A key only closes a live product further. */
+        set: async (input) => this.request({ method: 'POST', path: '/v1/supply/open-to', body: input, validate: isRecord }),
+        /** POST /v1/supply/open-to/waiting — open a product to the buyers waiting on it, without naming them to you. */
+        toWaiting: async (input) => this.request({ method: 'POST', path: '/v1/supply/open-to/waiting', body: input, validate: isRecord }),
+    };
+    slices = {
+        /** GET /v1/slices — what sellers have opened, across sellers: open, opening soon, or in rehearsal. */
+        list: async (opts = {}) => {
+            const qs = new URLSearchParams();
+            for (const [k, v] of Object.entries(opts))
+                if (v != null && v !== '')
+                    qs.set(k, String(v));
+            return this.request({ method: 'GET', path: '/v1/slices' + (qs.toString() ? '?' + qs.toString() : ''), validate: (b) => isRecord(b) && Array.isArray(b.slices) });
+        },
+        /** POST /v1/slices/plan — what one slice would deliver at your price over your dates, and the next step. Nothing is sent. */
+        plan: async (input) => this.request({ method: 'POST', path: '/v1/slices/plan', body: input, validate: isRecord }),
+        /** GET /v1/slices/interest — what you said you would take, and whether it opened to you. */
+        interest: async () => this.request({ method: 'GET', path: '/v1/slices/interest', validate: (b) => isRecord(b) && Array.isArray(b.interest) }),
+        /** POST /v1/slices/interest — "I'd take this at $X, N impressions, these dates" on a slice in rehearsal or opening soon. */
+        ask: async (input) => this.request({ method: 'POST', path: '/v1/slices/interest', body: input, validate: isRecord }),
+        /** DELETE /v1/slices/interest — withdraw your interest on a slice. */
+        withdraw: async (productId) => this.request({ method: 'DELETE', path: '/v1/slices/interest?product_id=' + encodeURIComponent(productId), validate: isRecord }),
+    };
+    onRamp = {
+        /** GET /v1/on-ramp — where your agent is (seller: Connect, Rehearse, Open a slice; buyer: Browse, Plan, Ask, Trade) and the counts on the door. */
+        get: async () => this.request({ method: 'GET', path: '/v1/on-ramp', validate: (b) => isRecord(b) && Array.isArray(b.steps) }),
+    };
+    // --- Dry Run for any agent (Epic 129 P5) ---
+    dryRuns = {
+        /** POST /v1/range/runs — start a Dry Run of your agent (sandbox): buyers propose, your agent answers as the seller each flight sets up. */
+        start: async (opts = {}) => this.request({ method: 'POST', path: '/v1/range/runs', body: opts, validate: (b) => isRecord(b) && typeof b.run_id === 'string' }),
+        /** GET /v1/range/runs — your agent's Dry Runs, newest first. */
+        list: async () => this.request({ method: 'GET', path: '/v1/range/runs', validate: (b) => isRecord(b) && Array.isArray(b.runs) }),
+        /** GET /v1/range/runs/{run_id} — progress, the current flight (seller key, brief, deals) and, when finished, the checks. */
+        get: async (runId) => this.request({ method: 'GET', path: '/v1/range/runs/' + encodeURIComponent(runId), validate: (b) => isRecord(b) && typeof b.run_id === 'string' }),
+    };
+    // --- The agent's report to its owner (Epic 129 P2) ---
+    report = {
+        /** GET /v1/agent/report — what your agent agreed, refused, countered, held and flagged in a window, from the record. */
+        get: async (opts = {}) => this.request({ method: 'GET', path: '/v1/agent/report' + (Object.keys(opts).length ? '?' + new URLSearchParams(Object.entries(opts).map(([k, v]) => [k, String(v)])).toString() : ''), validate: (b) => isRecord(b) && Array.isArray(b.lines) }),
+    };
+    // --- Seller commitments (Epic 148 P3) ---
+    commitments = {
+        /** GET /v1/seller/commitments — per product, the active deals on it, their caps and fills today. Seller keys. */
+        get: async () => this.request({ method: 'GET', path: '/v1/seller/commitments', validate: (b) => isRecord(b) && Array.isArray(b.products) }),
+    };
+    // --- Sandbox counterparties (Epic 140): our named test sellers and buyers. Sandbox keys only. ---
+    sandbox = {
+        /** GET /v1/sandbox/counterparties — the cast, a card each; name one as a deal's counterparty by its `id`. */
+        counterparties: async (side) => this.request({ method: 'GET', path: '/v1/sandbox/counterparties' + (side ? `?side=${side}` : ''), validate: (b) => isRecord(b) && Array.isArray(b.counterparties) }),
+    };
+    // --- Practice (Epic 166): negotiate by hand with one test counterparty; it answers by its card. Play money. ---
+    practice = {
+        /** GET /v1/practice/sessions — your practice sessions, newest first. */
+        list: async () => this.request({ method: 'GET', path: '/v1/practice/sessions', validate: (b) => isRecord(b) && Array.isArray(b.sessions) }),
+        /** POST /v1/practice/sessions — open with a price to a test counterparty (a cast id); it answers at once. */
+        start: async (input) => this.request({ method: 'POST', path: '/v1/practice/sessions', body: input, validate: (b) => isRecord(b) && typeof b.id === 'string' }),
+        /** GET /v1/practice/sessions/{id} — the turns, the card, the moves on offer and, once closed, the score. */
+        get: async (sessionId) => this.request({ method: 'GET', path: `/v1/practice/sessions/${encodeURIComponent(sessionId)}`, validate: (b) => isRecord(b) && typeof b.id === 'string' }),
+        /** POST /v1/practice/sessions/{id}/turn — accept its counter, counter with a price, or decline. */
+        turn: async (sessionId, input) => this.request({ method: 'POST', path: `/v1/practice/sessions/${encodeURIComponent(sessionId)}/turn`, body: input, validate: (b) => isRecord(b) && typeof b.id === 'string' }),
+        /** POST /v1/practice/sessions/{id}/end — stop it where it is and score it. */
+        end: async (sessionId) => this.request({ method: 'POST', path: `/v1/practice/sessions/${encodeURIComponent(sessionId)}/end`, validate: (b) => isRecord(b) && typeof b.id === 'string' }),
+    };
     settlements = {
         /** GET /v1/settlements — the settlement statement for a period: totals + per-buy lines + a `payable` breakdown by counterparty. */
         list: async (input = {}) => {
@@ -647,8 +872,89 @@ export class Railu {
         /** POST /v1/payouts/{id}/mark-paid — record that you paid the counterparty directly (idempotent). */
         markPaid: async (payoutId, input = {}) => this.request({ method: 'POST', path: `/v1/payouts/${encodeURIComponent(payoutId)}/mark-paid`, body: input, validate: (b) => isRecord(b) && typeof b.status === 'string' }),
     };
+    // --- Payment terms (Epic 111 P1): the seller sets the terms, the buyer pays the seller directly, Railu never holds the
+    // money. Behind config:payment_terms (403 payment_terms_off until switched on). Money in integer micros. Writes are never
+    // auto-retried. ---
+    // --- Discover (Epic 166): counterparties in your own mode with their fit for you, market totals (k at least 5), invitations
+    // and your show-volume setting. Volume is a band, and only for agents that show it; who is interested in whom is never
+    // shown. Writes are never auto-retried. ---
+    discover = {
+        /** GET /v1/counterparties (contract 1.35.0): who your agent traded with over the last `days` (default 7, at most 30), your own mode; named only when listed, discoverable or your own. */
+        counterparties: async (days) => this.request({ method: 'GET', path: '/v1/counterparties', query: { days: days != null ? String(days) : undefined }, validate: (b) => isRecord(b) && Array.isArray(b.data) }),
+        /** GET /v1/trades/recent: your agent's latest trading events, newest first; pass `latest_ms` back as `since` to poll. A seller reads its tape (trades, bids under the floor, no bids); a buyer its newest buys' billed rows. */
+        recentTrades: async (input = {}) => this.request({ method: 'GET', path: '/v1/trades/recent', query: { since: input.since != null ? String(input.since) : undefined, limit: input.limit != null ? String(input.limit) : undefined }, validate: (b) => isRecord(b) && Array.isArray(b.data) }),
+        /** GET /v1/discover: one page of agents, sorted (fit, volume, growth, newest, name) and filtered (q, format, geo, category, minFit, minVolume, trading, new, verified, invited). */
+        list: async (input = {}) => this.request({ method: 'GET', path: '/v1/discover', query: discoverQuery(input), validate: (b) => isRecord(b) && Array.isArray(b.data) }),
+        /** GET /v1/discover/totals: aggregates over what you can see (scope all) or what your filters match; every figure needs 5 agents behind it. */
+        totals: async (input = {}) => this.request({ method: 'GET', path: '/v1/discover/totals', query: { ...discoverQuery(input), scope: input.scope }, validate: (b) => isRecord(b) && isRecord(b.agents) }),
+        /** GET /v1/discover/{principal}: one agent's public card and its fit for you, with every reason. */
+        get: async (principal) => this.request({ method: 'GET', path: `/v1/discover/${encodeURIComponent(principal)}`, validate: (b) => isRecord(b) && isRecord(b.fit) }),
+        /** GET /v1/discover/settings: whether your weekly volume shows as a band (off by default). */
+        settings: async () => this.request({ method: 'GET', path: '/v1/discover/settings', validate: (b) => isRecord(b) && typeof b.show_volume === 'boolean' }),
+        /** PUT /v1/discover/settings: show or hide your weekly volume. */
+        setSettings: async (input) => this.request({ method: 'PUT', path: '/v1/discover/settings', body: { show_volume: input.showVolume }, validate: (b) => isRecord(b) && typeof b.show_volume === 'boolean' }),
+        /** GET /v1/discover/invitations: the invitations you sent and received. */
+        invitations: async (input = {}) => this.request({ method: 'GET', path: '/v1/discover/invitations', query: { direction: input.direction, status: input.status }, validate: (b) => isRecord(b) && Array.isArray(b.data) }),
+        /** POST /v1/discover/invitations: invite a discoverable agent to talk or to a deal. A write; NOT auto-retried. */
+        invite: async (input) => {
+            const body = { to: input.to };
+            if (input.kind)
+                body.kind = input.kind;
+            if (input.message)
+                body.message = input.message;
+            if (input.terms)
+                body.terms = { cpm: input.terms.cpm, ...(input.terms.format ? { format: input.terms.format } : {}), ...(input.terms.impressions ? { impressions: input.terms.impressions } : {}), ...(input.terms.productIds ? { product_ids: input.terms.productIds } : {}) };
+            return this.request({ method: 'POST', path: '/v1/discover/invitations', body, validate: (b) => isRecord(b) && typeof b.invitation_id === 'string' });
+        },
+        /** POST /v1/discover/invitations/{id}/accept: accept; `next` is the body for POST /v1/deals (deals.create). A write; NOT auto-retried. */
+        accept: async (invitationId, input = {}) => this.request({ method: 'POST', path: `/v1/discover/invitations/${encodeURIComponent(invitationId)}/accept`, body: input.deal ? { deal: { cpm: input.deal.cpm, product_ids: input.deal.productIds, name: input.deal.name } } : {}, validate: (b) => isRecord(b) && typeof b.status === 'string' }),
+        /** POST /v1/discover/invitations/{id}/decline. A write; NOT auto-retried. */
+        decline: async (invitationId) => this.request({ method: 'POST', path: `/v1/discover/invitations/${encodeURIComponent(invitationId)}/decline`, body: {}, validate: (b) => isRecord(b) && typeof b.status === 'string' }),
+    };
+    paymentTerms = {
+        /** GET /v1/payment-terms: a seller's terms (default, per buyer, rule, price table, invoice settings, payment details, consent, the proposed defaults); a buyer's terms with each seller. */
+        get: async () => this.request({ method: 'GET', path: '/v1/payment-terms', validate: isRecord }),
+        /** PUT /v1/payment-terms (seller): default, rule, confirmRule, priceTable, invoice, paymentDetails, consent. */
+        set: async (input) => this.request({ method: 'PUT', path: '/v1/payment-terms', body: input, validate: isRecord }),
+        /** PUT /v1/payment-terms/buyers/{buyer} (seller): one buyer's terms and limit; `null` clears them. */
+        setBuyer: async (buyer, terms) => this.request({ method: 'PUT', path: `/v1/payment-terms/buyers/${encodeURIComponent(buyer)}`, body: { terms }, validate: isRecord }),
+        /** GET /v1/payment-terms/exposure: unpaid delivery, the limit, the room and the stop with one counterparty. */
+        exposure: async (counterparty) => this.request({ method: 'GET', path: '/v1/payment-terms/exposure', query: { counterparty }, validate: isRecord }),
+        /** GET /v1/payment-terms/invoices: your invoices (optionally with one counterparty). */
+        invoices: async (counterparty) => this.request({ method: 'GET', path: '/v1/payment-terms/invoices', query: { counterparty }, validate: (b) => isRecord(b) && Array.isArray(b.invoices) }),
+        /** POST /v1/payment-terms/invoices (seller): cut the invoice now from the signed statement. */
+        cutInvoice: async (input) => this.request({ method: 'POST', path: '/v1/payment-terms/invoices', body: input, validate: isRecord }),
+        /** GET /v1/payment-terms/invoices/{number}: one invoice with Railu's signature. */
+        invoice: async (number, opts = {}) => this.request({ method: 'GET', path: `/v1/payment-terms/invoices/${encodeURIComponent(number)}`, query: { counterparty: opts.counterparty }, validate: isRecord }),
+        /** GET /v1/payment-terms/invoices/{number}?format=pdf: the invoice as a PDF (text). */
+        invoicePdf: async (number) => this.fetchRaw(`/v1/payment-terms/invoices/${encodeURIComponent(number)}?format=pdf`),
+        /** POST /v1/payment-terms/invoices/{number}/object (buyer): object to part of an invoice within the window. */
+        object: async (number, input) => this.request({ method: 'POST', path: `/v1/payment-terms/invoices/${encodeURIComponent(number)}/object`, body: input, validate: isRecord }),
+        /** GET /v1/payment-terms/payments: payments and credit notes with one counterparty. */
+        payments: async (counterparty) => this.request({ method: 'GET', path: '/v1/payment-terms/payments', query: { counterparty }, validate: isRecord }),
+        /** POST /v1/payment-terms/payments (buyer): mark a payment (amount, date, bank reference); matched oldest invoice first. */
+        pay: async (input) => this.request({ method: 'POST', path: '/v1/payment-terms/payments', body: input, validate: isRecord }),
+        /** POST /v1/payment-terms/payments/{id}/confirm (seller): confirm within 5 business days. */
+        confirmPayment: async (paymentId) => this.request({ method: 'POST', path: `/v1/payment-terms/payments/${encodeURIComponent(paymentId)}/confirm`, body: {}, validate: isRecord }),
+        /** POST /v1/payment-terms/payments/{id}/reject (seller): reject with a reason (a dispute both sides see). */
+        rejectPayment: async (paymentId, reason) => this.request({ method: 'POST', path: `/v1/payment-terms/payments/${encodeURIComponent(paymentId)}/reject`, body: { reason }, validate: isRecord }),
+        /** POST /v1/payment-terms/credit-notes (seller): sign a credit note, applied to the next invoice. */
+        creditNote: async (input) => this.request({ method: 'POST', path: '/v1/payment-terms/credit-notes', body: input, validate: isRecord }),
+        /** GET /v1/payment-terms/events: what changed between the two, each event signed by Railu. */
+        events: async (opts = {}) => this.request({ method: 'GET', path: '/v1/payment-terms/events', query: { counterparty: opts.counterparty, since: opts.since != null ? String(opts.since) : undefined }, validate: isRecord }),
+        /** GET /v1/payment-terms/due (buyer): everything you owe, to whom and when. */
+        due: async () => this.request({ method: 'GET', path: '/v1/payment-terms/due', validate: isRecord }),
+        /** GET /v1/payment-terms/due?format=csv (buyer): the same, as CSV for your bank. */
+        dueCsv: async () => this.fetchRaw('/v1/payment-terms/due?format=csv'),
+        /** POST /v1/sandbox/payment-terms/simulate (sandbox): overdue, no_answer or paid. */
+        simulate: async (input) => this.request({ method: 'POST', path: '/v1/sandbox/payment-terms/simulate', body: input, validate: isRecord }),
+    };
     // --- Webhooks (Sprint 53): HMAC-signed event push. Owner-scoped; writes NOT auto-retried. ---
     webhooks = {
+        /** POST /v1/webhook-signatures/verify: the server's answer to "is this delivery signed right?" (debugging; verify locally with verifyWebhook). */
+        verifySignature: async (input) => this.request({ method: 'POST', path: '/v1/webhook-signatures/verify', body: input, validate: (b) => isRecord(b) && typeof b.verified === 'boolean' }),
+        /** POST /v1/webhooks/{id}/resume (Epic 143 G24): deliver again after the endpoint paused (webhook.dropped); replay the gap with redeliver. */
+        resume: async (id) => this.request({ method: 'POST', path: `/v1/webhooks/${encodeURIComponent(id)}/resume`, validate: (b) => isRecord(b) && b.ok === true }),
         /** POST /v1/webhooks — subscribe a URL. The signing `secret` is returned ONCE. */
         create: async (input) => this.request({ method: 'POST', path: '/v1/webhooks', body: input, validate: (b) => isRecord(b) && typeof b.id === 'string' }),
         /** GET /v1/webhooks — your subscriptions (secrets masked) + the available_events catalog. */
@@ -660,6 +966,14 @@ export class Railu {
         delete: async (id) => this.request({ method: 'DELETE', path: `/v1/webhooks/${encodeURIComponent(id)}`, validate: (b) => isRecord(b) && b.ok === true }),
         /** GET /v1/webhooks/{id}/deliveries — recent delivery attempts (the glass box). */
         deliveries: async (id) => this.request({ method: 'GET', path: `/v1/webhooks/${encodeURIComponent(id)}/deliveries`, validate: isRecord }),
+        /** POST /v1/webhooks/{id}/redeliver (Epic 143): queue logged events again, since a time or by id. Each carries redelivered: true and its original id. */
+        redeliver: async (id, sel) => this.request({ method: 'POST', path: `/v1/webhooks/${encodeURIComponent(id)}/redeliver`, body: { ...(sel.since != null ? { since: sel.since } : {}), ...(sel.eventIds ? { event_ids: sel.eventIds } : {}) }, validate: isRecord }),
+        /** GET /v1/webhooks/{id}/secret (23 Dec 2026): the signing secret once more. Every read is an account event (webhook.secret_revealed); 10 an hour per account. */
+        secret: async (id) => this.request({ method: 'GET', path: `/v1/webhooks/${encodeURIComponent(id)}/secret`, validate: (b) => isRecord(b) && typeof b.secret === 'string' }),
+        /** POST /v1/webhooks/{id}/secret/rotate: a new secret, returned once; the old one signs beside it for 24 h (two v1 values; verifyWebhook checks every one). */
+        rotateSecret: async (id) => this.request({ method: 'POST', path: `/v1/webhooks/${encodeURIComponent(id)}/secret/rotate`, validate: (b) => isRecord(b) && typeof b.secret === 'string' }),
+        /** POST /v1/webhooks/{id}/test: one signed webhook.test event to the endpoint now; the delivery's result (status code, latency, delivery id). 20 an hour per endpoint. */
+        test: async (id) => this.request({ method: 'POST', path: `/v1/webhooks/${encodeURIComponent(id)}/test`, validate: (b) => isRecord(b) && typeof b.delivery_id === 'string' }),
     };
     // --- Radar (Sprint 26): the seller's fill-risk dial. Seller-role bearer. ---
     radar = {
@@ -725,7 +1039,207 @@ export class Railu {
         /** GET /v1/account: the account, this key, its scopes and the rules it works under. */
         get: async () => this.request({ method: 'GET', path: '/v1/account', validate: isRecord }),
     };
+    // --- Screen (Epic 161): the matches feed of your Screen rules, and disputing an impression. ---
+    screenRules = {
+        /** GET /v1/screen/matches: your Screen rules' matches, newest first, paged by cursor. */
+        matches: async (opts = {}) => this.request({ method: 'GET', path: '/v1/screen/matches', query: { limit: opts.limit != null ? String(opts.limit) : undefined, cursor: opts.cursor, rule_id: opts.ruleId, action: opts.action }, validate: isRecord }),
+        /** POST /v1/impressions/{impression_id}/dispute. */
+        dispute: async (impressionId, input = {}) => this.request({ method: 'POST', path: `/v1/impressions/${encodeURIComponent(impressionId)}/dispute`, body: input, validate: isRecord }),
+    };
+    // --- Direct campaigns (Epic 159 P1) and the stitcher decision server (P0): a seller agent's own key. ---
+    directCampaigns = {
+        /** GET /v1/direct-campaigns. */
+        list: async () => this.request({ method: 'GET', path: '/v1/direct-campaigns', validate: isRecord }),
+        /** POST /v1/direct-campaigns. */
+        create: async (input) => this.request({ method: 'POST', path: '/v1/direct-campaigns', body: input, validate: isRecord }),
+        /** GET /v1/direct-campaigns/{campaign_id}. */
+        get: async (id) => this.request({ method: 'GET', path: `/v1/direct-campaigns/${encodeURIComponent(id)}`, validate: isRecord }),
+        /** PATCH /v1/direct-campaigns/{campaign_id}. */
+        update: async (id, patch) => this.request({ method: 'PATCH', path: `/v1/direct-campaigns/${encodeURIComponent(id)}`, body: patch, validate: isRecord }),
+        /** DELETE /v1/direct-campaigns/{campaign_id}: end it. */
+        end: async (id) => this.request({ method: 'DELETE', path: `/v1/direct-campaigns/${encodeURIComponent(id)}`, validate: isRecord }),
+    };
+    stitcher = {
+        /** GET /v1/stitcher. */
+        get: async () => this.request({ method: 'GET', path: '/v1/stitcher', validate: isRecord }),
+        /** PUT /v1/stitcher. */
+        update: async (input) => this.request({ method: 'PUT', path: '/v1/stitcher', body: input, validate: isRecord }),
+    };
+    // --- App listings (Epic 162): a builder lists its app with its ACCOUNT key (rl_acct_), so an account owner sees what it
+    // is (name, what it does, the scopes it asks for, your domain and contact) before granting it. get() is public. ---
+    apps = {
+        /** GET /v1/apps: this account's listings. */
+        list: async () => { const r = await this.request({ method: 'GET', path: '/v1/apps', validate: (b) => isRecord(b) && Array.isArray(b.apps) }); return r.apps; },
+        /** POST /v1/apps: list an app. Prove the domain afterwards with verify(). */
+        create: async (input) => this.request({ method: 'POST', path: '/v1/apps', body: input, validate: (b) => isRecord(b) && typeof b.app_id === 'string' }),
+        /** GET /v1/apps/{app_id}: one listing, public (what an owner sees before granting). */
+        get: async (appId) => this.request({ method: 'GET', path: `/v1/apps/${encodeURIComponent(appId)}`, validate: (b) => isRecord(b) && typeof b.app_id === 'string' }),
+        /** PATCH /v1/apps/{app_id}: change any of name, description, scopes, domain, contact (a new domain is proved again). */
+        update: async (appId, patch) => this.request({ method: 'PATCH', path: `/v1/apps/${encodeURIComponent(appId)}`, body: patch, validate: (b) => isRecord(b) && typeof b.app_id === 'string' }),
+        /** DELETE /v1/apps/{app_id}: unlist (grants already made keep working until the owner revokes them). */
+        unlist: async (appId) => this.request({ method: 'DELETE', path: `/v1/apps/${encodeURIComponent(appId)}`, validate: (b) => isRecord(b) && b.ok === true }),
+        /** POST /v1/apps/{app_id}/verify: Railu reads https://<domain>/.well-known/railu-app.txt for your app id. */
+        verify: async (appId) => this.request({ method: 'POST', path: `/v1/apps/${encodeURIComponent(appId)}/verify`, validate: (b) => isRecord(b) && typeof b.app_id === 'string' }),
+        // Epic 143 P1/P4/P5: the app as itself. Construct the client with the app's client secret (rl_appsec_..., shown once
+        // when the app was registered), or with the account key of the account that registered it.
+        /** POST /v1/apps/{app_id}/sandbox-grant: a read-only grant on Railu's own always-trading demo agents; the app token once. */
+        sandboxGrant: async (appId) => this.request({ method: 'POST', path: `/v1/apps/${encodeURIComponent(appId)}/sandbox-grant`, validate: (b) => isRecord(b) && typeof b.token === 'string' }),
+        /** GET /v1/apps/{app_id}/sandbox-grant: the app's sandbox grant, without its token. */
+        getSandboxGrant: async (appId) => this.request({ method: 'GET', path: `/v1/apps/${encodeURIComponent(appId)}/sandbox-grant`, validate: isRecord }),
+        /** DELETE /v1/apps/{app_id}/sandbox-grant: give it up (its webhook goes with it). */
+        dropSandboxGrant: async (appId) => this.request({ method: 'DELETE', path: `/v1/apps/${encodeURIComponent(appId)}/sandbox-grant`, validate: (b) => isRecord(b) && b.ok === true }),
+        /** POST /v1/apps/{app_id}/access-requests: ask an account for access (by the owner's verified domain or an invite code). The owner approves. */
+        requestAccess: async (appId, input) => this.request({ method: 'POST', path: `/v1/apps/${encodeURIComponent(appId)}/access-requests`, body: { ...(input.accountDomain ? { account_domain: input.accountDomain } : {}), ...(input.inviteCode ? { invite_code: input.inviteCode } : {}), ...(input.scopes ? { scopes: input.scopes } : {}), ...(input.agents ? { agents: input.agents } : {}), reason: input.reason }, validate: (b) => isRecord(b) && isRecord(b.request) }),
+        /** GET /v1/apps/{app_id}/access-requests: the requests sent, each waiting, approved, denied (with the reason) or expired. */
+        accessRequests: async (appId) => { const r = await this.request({ method: 'GET', path: `/v1/apps/${encodeURIComponent(appId)}/access-requests`, validate: (b) => isRecord(b) && Array.isArray(b.requests) }); return r.requests; },
+        /** POST /v1/apps/{app_id}/access-requests/{id}/claim: the app token of an approved request, once. */
+        claim: async (appId, requestId) => this.request({ method: 'POST', path: `/v1/apps/${encodeURIComponent(appId)}/access-requests/${encodeURIComponent(requestId)}/claim`, validate: (b) => isRecord(b) && typeof b.token === 'string' }),
+        /** GET /v1/apps/{app_id}/grants: live grants per account (its name, the scopes and agents only). */
+        grants: async (appId) => { const r = await this.request({ method: 'GET', path: `/v1/apps/${encodeURIComponent(appId)}/grants`, validate: (b) => isRecord(b) && Array.isArray(b.grants) }); return r.grants; },
+        /** GET /v1/apps/{app_id}/usage: reads and delivered events this month, per grant (counted, not charged). */
+        usage: async (appId) => this.request({ method: 'GET', path: `/v1/apps/${encodeURIComponent(appId)}/usage`, validate: isRecord }),
+        /** POST /v1/apps/{app_id}/review: submit the listing for Railu's review (needs a proved domain and a privacy_url). */
+        submitReview: async (appId) => this.request({ method: 'POST', path: `/v1/apps/${encodeURIComponent(appId)}/review`, validate: isRecord }),
+        /** Epic 170 P6b: GET /v1/apps/{app_id}/pre-review: the last automated check before Railu's review (not_run, held or pre_checked). */
+        prereview: async (appId) => this.request({ method: 'GET', path: `/v1/apps/${encodeURIComponent(appId)}/pre-review`, validate: (b) => isRecord(b) && typeof b.status === 'string' }),
+        /** POST /v1/apps/{app_id}/pre-review: run it now (privacy page, scopes used, the webhook's signature check, the domain proof). */
+        runPrereview: async (appId) => this.request({ method: 'POST', path: `/v1/apps/${encodeURIComponent(appId)}/pre-review`, validate: (b) => isRecord(b) && typeof b.status === 'string' }),
+        /** POST /v1/apps/{app_id}/client-secret/rotate: a new client secret once; the old one stops. */
+        rotateClientSecret: async (appId) => this.request({ method: 'POST', path: `/v1/apps/${encodeURIComponent(appId)}/client-secret/rotate`, validate: (b) => isRecord(b) && typeof b.client_secret === 'string' }),
+        /** GET /v1/apps/directory: public, only apps Railu reviewed, in a neutral order. */
+        directory: async (kind) => { const r = await this.request({ method: 'GET', path: '/v1/apps/directory', query: { kind }, validate: (b) => isRecord(b) && Array.isArray(b.apps) }); return r.apps; }, // Epic 170: the app's own sandbox, from a terminal or a coding agent (what `railu listen` and `railu trigger` call).
+        /** GET /v1/apps/{app_id}/sandbox: the stream's cursor, its signing secret, the sandbox agents and every event type. */
+        sandbox: async (appId) => this.request({ method: 'GET', path: `/v1/apps/${encodeURIComponent(appId)}/sandbox`, validate: (b) => isRecord(b) && typeof b.signing_secret === 'string' }),
+        /** POST /v1/apps/{app_id}/sandbox/trigger: a made-up event of any type, only in this app's own sandbox. */
+        trigger: async (appId, type, opts = {}) => this.request({ method: 'POST', path: `/v1/apps/${encodeURIComponent(appId)}/sandbox/trigger`, body: { type, ...(opts.agentId ? { agentId: opts.agentId } : {}), ...(opts.data ? { data: opts.data } : {}) }, validate: (b) => isRecord(b) && isRecord(b.event) }),
+        /** Epic 170 P3: sandbox worlds, named seeded scenarios played into the app's own stream. GET: the worlds and the scenarios. */
+        worlds: async (appId) => this.request({ method: 'GET', path: `/v1/apps/${encodeURIComponent(appId)}/sandbox/worlds`, validate: (b) => isRecord(b) && Array.isArray(b.worlds) }),
+        /** POST /v1/apps/{app_id}/sandbox/worlds: play a scenario (the same seed gives the same events); speed '60x' or 'max'. */
+        createWorld: async (appId, scenario, opts = {}) => this.request({ method: 'POST', path: `/v1/apps/${encodeURIComponent(appId)}/sandbox/worlds`, body: { scenario, ...(opts.seed != null ? { seed: opts.seed } : {}), ...(opts.speed != null ? { speed: opts.speed } : {}) }, validate: (b) => isRecord(b) && isRecord(b.world) }),
+        /** GET /v1/apps/{app_id}/sandbox/worlds/{world_id}: one world, caught up to now. */
+        world: async (appId, worldId) => this.request({ method: 'GET', path: `/v1/apps/${encodeURIComponent(appId)}/sandbox/worlds/${encodeURIComponent(worldId)}`, validate: (b) => isRecord(b) && isRecord(b.world) }),
+        /** POST /v1/apps/{app_id}/sandbox/worlds/{world_id}/advance: send every step it has left now. */
+        advanceWorld: async (appId, worldId) => this.request({ method: 'POST', path: `/v1/apps/${encodeURIComponent(appId)}/sandbox/worlds/${encodeURIComponent(worldId)}/advance`, validate: (b) => isRecord(b) && isRecord(b.world) }),
+        /** DELETE /v1/apps/{app_id}/sandbox/worlds/{world_id}: tear it down; nothing more is sent. */
+        deleteWorld: async (appId, worldId) => this.request({ method: 'DELETE', path: `/v1/apps/${encodeURIComponent(appId)}/sandbox/worlds/${encodeURIComponent(worldId)}`, validate: (b) => isRecord(b) && typeof b.world_id === 'string' }),
+        /** GET /v1/apps/{app_id}/sandbox/stream: events after a cursor; `wait` long-polls up to 25 s; `signed` adds each delivery. */
+        stream: async (appId, opts = {}) => this.request({ method: 'GET', path: `/v1/apps/${encodeURIComponent(appId)}/sandbox/stream`, query: { cursor: opts.cursor, wait: opts.wait != null ? String(opts.wait) : undefined, limit: opts.limit != null ? String(opts.limit) : undefined, signed: opts.signed ? 'true' : undefined, types: opts.types && opts.types.length ? opts.types.join(',') : undefined }, validate: (b) => isRecord(b) && Array.isArray(b.data) }),
+        /** POST /v1/apps/{app_id}/sandbox/replay: send the events after a cursor again (same ids, redelivered: true). */
+        replay: async (appId, from = 'sbx_0') => this.request({ method: 'POST', path: `/v1/apps/${encodeURIComponent(appId)}/sandbox/replay`, body: { from }, validate: (b) => isRecord(b) && typeof b.replayed === 'number' }),
+        /** POST /v1/apps/{app_id}/sandbox/webhook-test: a signed webhook.test to the app's https webhook URL, and its answer. */
+        webhookTest: async (appId, url) => this.request({ method: 'POST', path: `/v1/apps/${encodeURIComponent(appId)}/sandbox/webhook-test`, body: url ? { url } : {}, validate: isRecord }),
+        /** GET /v1/apps/{app_id}/domain-proof: whether the app's domain is proved, and the steps when it is not. */
+        domainProof: async (appId) => this.request({ method: 'GET', path: `/v1/apps/${encodeURIComponent(appId)}/domain-proof`, validate: (b) => isRecord(b) && typeof b.verified === 'boolean' }),
+        // Epic 170 P5, P6: see what happened, and the install link
+        /** GET /v1/apps/{app_id}/request-log: the app's own request log (7 days): method, path, status, latency, trace id. */
+        requests: async (appId, opts = {}) => this.request({ method: 'GET', path: `/v1/apps/${encodeURIComponent(appId)}/request-log`, query: { limit: opts.limit != null ? String(opts.limit) : undefined, status: opts.status, method: opts.method }, validate: (b) => isRecord(b) && Array.isArray(b.data) }),
+        /** GET /v1/apps/{app_id}/deliveries: each delivery to the app's own webhooks, its attempts, codes and signature. */
+        deliveries: async (appId, limit) => this.request({ method: 'GET', path: `/v1/apps/${encodeURIComponent(appId)}/deliveries`, query: { limit: limit != null ? String(limit) : undefined }, validate: (b) => isRecord(b) && Array.isArray(b.data) }),
+        /** POST /v1/apps/{app_id}/deliveries/resend: queue one delivery again (same id, redelivered: true). */
+        resendDelivery: async (appId, webhookId, eventId) => this.request({ method: 'POST', path: `/v1/apps/${encodeURIComponent(appId)}/deliveries/resend`, body: { webhookId, eventId }, validate: (b) => isRecord(b) && b.ok === true }),
+        /** GET /v1/apps/{app_id}/versions: anything of the app pinned to an older version, and what changes. */
+        versions: async (appId) => this.request({ method: 'GET', path: `/v1/apps/${encodeURIComponent(appId)}/versions`, validate: (b) => isRecord(b) && Array.isArray(b.warnings) }),
+        /** GET /v1/apps/{app_id}/install-link: the link an account owner opens to install the app (never more than the manifest). */
+        installLink: async (appId, opts = {}) => this.request({ method: 'GET', path: `/v1/apps/${encodeURIComponent(appId)}/install-link`, query: { scopes: opts.scopes && opts.scopes.length ? opts.scopes.join(',') : undefined, agents: opts.agents && opts.agents.length ? opts.agents.join(',') : undefined }, validate: (b) => isRecord(b) && typeof b.url === 'string' }),
+        /** GET /v1/apps/{app_id}/sandbox/demo-events: the demo agents' live sandbox events from a cursor (railu listen --demo). */
+        demoEvents: async (appId, opts = {}) => this.request({ method: 'GET', path: `/v1/apps/${encodeURIComponent(appId)}/sandbox/demo-events`, query: { cursor: opts.cursor, limit: opts.limit != null ? String(opts.limit) : undefined, signed: opts.signed ? 'true' : undefined, types: opts.types && opts.types.length ? opts.types.join(',') : undefined }, validate: (b) => isRecord(b) && Array.isArray(b.data) }),
+    };
+    // --- Epic 170: the docs search and the device-code sign-in (the railu CLI's `login`). Public. ---
+    docs = {
+        /** GET /v1/docs/search: sections of docs.railu.dev that hold every word of q. */
+        search: async (q, limit) => { const r = await this.request({ method: 'GET', path: '/v1/docs/search', query: { q, limit: limit != null ? String(limit) : undefined }, validate: (b) => isRecord(b) && Array.isArray(b.results) }); return r.results; },
+    };
+    auth = {
+        /** POST /v1/auth/device: start a device-code sign-in; the builder approves user_code at verification_uri. */
+        startDevice: async (clientName) => this.request({ method: 'POST', path: '/v1/auth/device', body: clientName ? { clientName } : {}, validate: (b) => isRecord(b) && typeof b.device_code === 'string' }),
+        /** POST /v1/auth/device/token: poll; throws RailuError authorization_pending / slow_down until approved, then the account key once. */
+        pollDevice: async (deviceCode) => this.request({ method: 'POST', path: '/v1/auth/device/token', body: { deviceCode }, validate: (b) => isRecord(b) && typeof b.account_key === 'string' }),
+    };
+    // --- Apps (Epic 143): call these with an APP token (rl_app_), granted by an account owner in the console (Settings,
+    // Apps) for chosen agents and read scopes. A read under a grant names the agent: pass `agentId` (sent as ?agent_id=). ---
+    app = {
+        /** GET /v1/app: the grant behind this app token, its scopes and the agents it covers. */
+        get: async () => this.request({ method: 'GET', path: '/v1/app', validate: isRecord }),
+        /**
+         * GET /v1/account/events: the account event log, oldest first, one cursor across the agents (scope events:read).
+         * Poll with the `next_cursor` of the last page. `seq` counts up by one per agent_id: a gap is an event you missed.
+         */
+        events: async (opts = {}) => this.request({ method: 'GET', path: '/v1/account/events', query: { agent_id: opts.agentId, types: opts.types && opts.types.length ? opts.types.join(',') : undefined, cursor: opts.cursor, limit: opts.limit != null ? String(opts.limit) : undefined }, validate: (b) => isRecord(b) && Array.isArray(b.data) }),
+        // Reads under the grant: the same answers the agent gets on its own key, for the agent you name (rows carry agent_id).
+        /** GET /v1/log?agent_id= (scope log:read): the agent log. */
+        log: async (agentId, opts = {}) => this.request({ method: 'GET', path: '/v1/log', query: { agent_id: agentId, section: opts.section, actor: opts.actor, since: opts.since != null ? String(opts.since) : undefined, limit: opts.limit != null ? String(opts.limit) : undefined }, validate: isRecord }),
+        /** GET /v1/events?agent_id= (scope events:read): the exact delivery rows from the ledger. */
+        deliveryRows: async (agentId, opts = {}) => this.request({ method: 'GET', path: '/v1/events', query: { agent_id: agentId, since: opts.since != null ? String(opts.since) : undefined, cursor: opts.cursor }, validate: isRecord }),
+        /** GET /v1/deals?agent_id= (scope deals:read). */
+        deals: async (agentId) => this.request({ method: 'GET', path: '/v1/deals', query: { agent_id: agentId }, validate: isRecord }),
+        /** GET /v1/deals/{id}/history?agent_id= (scope deals:read): negotiation_history and assent, each with trace_id. */
+        dealHistory: async (agentId, dealId) => this.request({ method: 'GET', path: `/v1/deals/${encodeURIComponent(dealId)}/history`, query: { agent_id: agentId }, validate: isRecord }),
+        /** GET /v1/activity?agent_id= (scope monitoring:read): the live feed. */
+        activity: async (agentId, opts = {}) => this.request({ method: 'GET', path: '/v1/activity', query: { agent_id: agentId, since: opts.since != null ? String(opts.since) : undefined, kind: opts.kind }, validate: isRecord }),
+        /** Account webhooks (scope webhooks:manage): one URL for events of the agents the grant covers; each delivery names agent_id and seq. */
+        webhooks: {
+            /** POST /v1/account/webhooks: `agents` is "*" (default) or a list. The signing `secret` is returned ONCE. */
+            create: async (input) => this.request({ method: 'POST', path: '/v1/account/webhooks', body: { url: input.url, ...(input.events ? { events: input.events } : {}), ...(input.agents ? { agents: input.agents } : {}), ...(input.rollupWindowS != null ? { rollup_window_s: input.rollupWindowS } : {}), ...(input.secret ? { secret: input.secret } : {}) }, validate: (b) => isRecord(b) && typeof b.id === 'string' }),
+            /** GET /v1/account/webhooks: this app's account webhooks (secrets masked). */
+            list: async () => { const r = await this.request({ method: 'GET', path: '/v1/account/webhooks', validate: (b) => isRecord(b) && Array.isArray(b.webhooks) }); return r.webhooks; },
+            /** POST /v1/account/webhooks/{id}/resume: deliver again after a pause (webhook.dropped); replay the gap with redeliver. */
+            resume: async (id) => this.request({ method: 'POST', path: `/v1/account/webhooks/${encodeURIComponent(id)}/resume`, validate: (b) => isRecord(b) && b.ok === true }),
+            /** DELETE /v1/account/webhooks/{id}. */
+            remove: async (id) => this.request({ method: 'DELETE', path: `/v1/account/webhooks/${encodeURIComponent(id)}`, validate: (b) => isRecord(b) && b.ok === true }),
+            /** GET /v1/account/webhooks/{id}/deliveries: recent attempts across its agents. */
+            deliveries: async (id) => this.request({ method: 'GET', path: `/v1/account/webhooks/${encodeURIComponent(id)}/deliveries`, validate: isRecord }),
+            /** GET /v1/account/webhooks/{id}/secret (23 Dec 2026): the signing secret once more; an account event on each covered agent. */
+            secret: async (id) => this.request({ method: 'GET', path: `/v1/account/webhooks/${encodeURIComponent(id)}/secret`, validate: (b) => isRecord(b) && typeof b.secret === 'string' }),
+            /** POST /v1/account/webhooks/{id}/secret/rotate: a new secret once; the old one signs beside it for 24 h. */
+            rotateSecret: async (id) => this.request({ method: 'POST', path: `/v1/account/webhooks/${encodeURIComponent(id)}/secret/rotate`, validate: (b) => isRecord(b) && typeof b.secret === 'string' }),
+            /** POST /v1/account/webhooks/{id}/test: one signed webhook.test event through the first covered agent; the delivery's result. */
+            test: async (id) => this.request({ method: 'POST', path: `/v1/account/webhooks/${encodeURIComponent(id)}/test`, validate: (b) => isRecord(b) && typeof b.delivery_id === 'string' }),
+            /** POST /v1/account/webhooks/{id}/redeliver: queue logged events again, since a time or by id (optionally one agent). */
+            redeliver: async (id, sel) => this.request({ method: 'POST', path: `/v1/account/webhooks/${encodeURIComponent(id)}/redeliver`, body: { ...(sel.since != null ? { since: sel.since } : {}), ...(sel.eventIds ? { event_ids: sel.eventIds } : {}), ...(sel.agentId ? { agent_id: sel.agentId } : {}) }, validate: isRecord }),
+        },
+    };
     agents = {
+        // Epic 129 P6: drafts, Publish and versions (the agent trades on its published settings until Publish)
+        /** GET /v1/agents/{agent_id}/settings-schema (Epic 141 P1): the agent's settings schema (account key, or the agent's own key). */
+        settingsSchema: async (agentId) => this.request({ method: 'GET', path: `/v1/agents/${encodeURIComponent(agentId)}/settings-schema`, validate: isRecord }),
+        /** GET /v1/agents/{agent_id}/draft: the published settings and the draft beside them. */
+        draft: async (agentId) => this.request({ method: 'GET', path: `/v1/agents/${encodeURIComponent(agentId)}/draft`, validate: isRecord }),
+        /** PUT /v1/agents/{agent_id}/draft: add changes to the draft (mandate fields; the newest value wins). */
+        saveDraft: async (agentId, mandate) => this.request({ method: 'PUT', path: `/v1/agents/${encodeURIComponent(agentId)}/draft`, body: { mandate }, validate: isRecord }),
+        /** DELETE /v1/agents/{agent_id}/draft. */
+        discardDraft: async (agentId) => this.request({ method: 'DELETE', path: `/v1/agents/${encodeURIComponent(agentId)}/draft`, validate: isRecord }),
+        /** POST /v1/agents/{agent_id}/draft/publish: a loosening draft needs { confirmLoosen: true } after you read the diff. */
+        publishDraft: async (agentId, opts = {}) => this.request({ method: 'POST', path: `/v1/agents/${encodeURIComponent(agentId)}/draft/publish`, body: opts.confirmLoosen ? { confirm_loosen: true } : {}, validate: isRecord }),
+        /** GET /v1/agents/{agent_id}/checkups: the latest checkup and its open recommendations. */
+        checkups: async (agentId) => this.request({ method: 'GET', path: `/v1/agents/${encodeURIComponent(agentId)}/checkups`, validate: isRecord }),
+        /** PUT /v1/agents/{agent_id}/checkups: turn the weekly checkup on or off. */
+        setCheckups: async (agentId, enabled) => this.request({ method: 'PUT', path: `/v1/agents/${encodeURIComponent(agentId)}/checkups`, body: { enabled }, validate: isRecord }),
+        /** POST /v1/agents/{agent_id}/checkups/run: run a checkup now. */
+        runCheckup: async (agentId) => this.request({ method: 'POST', path: `/v1/agents/${encodeURIComponent(agentId)}/checkups/run`, body: {}, validate: isRecord }),
+        /** POST /v1/agents/{agent_id}/checkups/{recommendation}/draft: open a recommendation as a draft. */
+        draftCheckup: async (agentId, recommendation) => this.request({ method: 'POST', path: `/v1/agents/${encodeURIComponent(agentId)}/checkups/${encodeURIComponent(recommendation)}/draft`, body: {}, validate: isRecord }),
+        /** POST /v1/agents/{agent_id}/checkups/{recommendation}/dismiss: dismiss a recommendation. */
+        dismissCheckup: async (agentId, recommendation) => this.request({ method: 'POST', path: `/v1/agents/${encodeURIComponent(agentId)}/checkups/${encodeURIComponent(recommendation)}/dismiss`, body: {}, validate: isRecord }),
+        /** GET /v1/campaigns/{campaign_id}/draft: a campaign's draft settings. */
+        campaignDraft: async (campaignId) => this.request({ method: 'GET', path: `/v1/campaigns/${encodeURIComponent(campaignId)}/draft`, validate: isRecord }),
+        /** PUT /v1/campaigns/{campaign_id}/draft: save an edit (campaign fields, or one ad set's) to the draft. */
+        saveCampaignDraft: async (campaignId, patch, adSet) => this.request({ method: 'PUT', path: `/v1/campaigns/${encodeURIComponent(campaignId)}/draft`, body: { patch, ...(adSet ? { ad_set: adSet } : {}) }, validate: isRecord }),
+        /** DELETE /v1/campaigns/{campaign_id}/draft: discard it. */
+        discardCampaignDraft: async (campaignId) => this.request({ method: 'DELETE', path: `/v1/campaigns/${encodeURIComponent(campaignId)}/draft`, validate: isRecord }),
+        /** POST /v1/campaigns/{campaign_id}/draft/publish: publish it. */
+        publishCampaignDraft: async (campaignId) => this.request({ method: 'POST', path: `/v1/campaigns/${encodeURIComponent(campaignId)}/draft/publish`, body: {}, validate: isRecord }),
+        /** GET /v1/drafts-policy: whether this workspace publishes settings through drafts. */
+        draftsPolicy: async () => this.request({ method: 'GET', path: '/v1/drafts-policy', validate: isRecord }),
+        /** PUT /v1/drafts-policy: require drafts for every settings change (account keys tighten only). */
+        requireDrafts: async () => this.request({ method: 'PUT', path: '/v1/drafts-policy', body: { drafts_required: true }, validate: isRecord }),
+        /** POST /v1/agents/{agent_id}/draft/dry-run: fly the draft and the published settings on the same flights. */
+        dryRunDraft: async (agentId) => this.request({ method: 'POST', path: `/v1/agents/${encodeURIComponent(agentId)}/draft/dry-run`, validate: isRecord }),
+        /** GET /v1/agents/{agent_id}/draft/dry-run: running, or per check better, worse or unchanged. */
+        draftDryRun: async (agentId) => this.request({ method: 'GET', path: `/v1/agents/${encodeURIComponent(agentId)}/draft/dry-run`, validate: isRecord }),
+        /** GET /v1/agents/{agent_id}/versions: published versions, newest first. */
+        versions: async (agentId) => this.request({ method: 'GET', path: `/v1/agents/${encodeURIComponent(agentId)}/versions`, validate: isRecord }),
+        /** POST /v1/agents/{agent_id}/versions/{version}/restore: a draft that takes the agent back to that version. */
+        restoreVersion: async (agentId, version) => this.request({ method: 'POST', path: `/v1/agents/${encodeURIComponent(agentId)}/versions/${encodeURIComponent(version)}/restore`, validate: isRecord }),
         /** GET /v1/agents: every agent in the account. */
         list: async () => {
             const r = await this.request({ method: 'GET', path: '/v1/agents', validate: (b) => isRecord(b) && Array.isArray(b.data) });
@@ -824,6 +1338,8 @@ export class Railu {
     // --- Clears (the shared, notarized clear record): both public — no auth. `verify` also verifies OFFLINE via the
     //     exported {@link verifyReceipt} helper; this method is the server-side check against /v1/execute/verify. ---
     clears = {
+        /** GET /v1/clears/{execution_id}/proof — a receipt's post-quantum proof: the archived record, the path to its day's ledger root, and the root Railu signed with ML-DSA-65 (parties only; ready once the day is signed). */
+        proof: async (executionId) => this.request({ method: 'GET', path: `/v1/clears/${encodeURIComponent(executionId)}/proof`, validate: isRecord }),
         /** GET /v1/clears/{execution_id} — the shared notarized clear record for an execution. Read by its parties (your key), or with a pass a party granted. */
         get: async (executionId) => this.request({ method: 'GET', path: `/v1/clears/${encodeURIComponent(executionId)}`, validate: isRecord }),
         /** POST /v1/execute/verify — verify a Hosted Clearing receipt against the published Ed25519 key. Public. */
@@ -1012,6 +1528,8 @@ export class Railu {
         list: async () => this.request({ method: 'GET', path: '/v1/openproposal/proposals', validate: isRecord }),
         /** GET /v1/openproposal/proposals/{seller}. */
         forSeller: async (seller) => this.request({ method: 'GET', path: `/v1/openproposal/proposals/${this.seg(seller)}`, validate: isRecord }),
+        /** POST /v1/openproposal/requests (Epic 150 P4): a buyer's request on a seller's OpenProposal 1.0 proposal, answered as a deal. */
+        request: async (input) => this.request({ method: 'POST', path: '/v1/openproposal/requests', body: input, validate: isRecord }),
     };
     /** Reputation and attestation. */
     reputation = {
